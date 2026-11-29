@@ -9,9 +9,9 @@ const KINDS = { soru: 'Soru', not: 'Not paylaşımı', sohbet: 'Sohbet', duyuru:
 const H = 3600 * 1000;
 const SEED = () => [
   { id: 's0', pinned: true, author: { name: 'DersLab Ekibi', handle: 'derslab', color: '#14161F', team: true }, kind: 'duyuru', text: 'Topluluk deneme sürümünde. Takıldığın yeri sor, bildiğini anlat. Gönderine #sql, #c, #devre gibi etiketler eklersen doğru kişilere ulaşır. Günün sorusunu çözmek de serine sayılır.', at: Date.now() - 20 * H, likes: [], replies: [] },
-  { id: 's1', sample: true, author: { name: 'Örnek kullanıcı', handle: 'ornek1', color: '#7CC4FF', bolum: 'Bilgisayar Programcılığı' }, kind: 'soru', text: 'chmod 755 ile 775 arasındaki fark tam olarak ne? Grup izni kısmını karıştırıyorum. #isletimsistemleri', at: Date.now() - 5 * H, likes: [], replies: [{ author: { name: 'Örnek kullanıcı', handle: 'ornek2', color: '#FFB547' }, text: 'Ortadaki rakam grup izni. 5 = okuma + çalıştırma, 7 = okuma + yazma + çalıştırma. Yani 775\'te grup da dosyaya yazabiliyor.', at: Date.now() - 4 * H }] },
-  { id: 's2', sample: true, author: { name: 'Örnek kullanıcı', handle: 'ornek3', color: '#FF8A65', bolum: 'Elektrik' }, kind: 'not', text: 'LED hesabı için kısa not: R = (Vkaynak − Vled) / I. 9 V pil, 2 V LED, 10 mA için 700 Ω çıkıyor, en yakın standart değer 680 Ω. #devre', at: Date.now() - 9 * H, likes: [], replies: [] },
-  { id: 's3', sample: true, author: { name: 'Örnek kullanıcı', handle: 'ornek4', color: '#C8F03C', bolum: 'Bilgisayar Programcılığı' }, kind: 'soru', text: 'WHERE ile HAVING ne zaman kullanılıyor? AVG yazınca WHERE hata veriyor. #sql #final', at: Date.now() - 26 * H, likes: [], replies: [] },
+  { id: 's1', sample: true, author: { name: 'Örnek kullanıcı', handle: 'ornek1', color: '#D9F5EC', bolum: 'Bilgisayar Programcılığı' }, kind: 'soru', text: 'chmod 755 ile 775 arasındaki fark tam olarak ne? Grup izni kısmını karıştırıyorum. #isletimsistemleri', at: Date.now() - 5 * H, likes: [], replies: [{ author: { name: 'Örnek kullanıcı', handle: 'ornek2', color: '#FFE7CC' }, text: 'Ortadaki rakam grup izni. 5 = okuma + çalıştırma, 7 = okuma + yazma + çalıştırma. Yani 775\'te grup da dosyaya yazabiliyor.', at: Date.now() - 4 * H }] },
+  { id: 's2', sample: true, author: { name: 'Örnek kullanıcı', handle: 'ornek3', color: '#FDE2E7', bolum: 'Elektrik' }, kind: 'not', text: 'LED hesabı için kısa not: R = (Vkaynak − Vled) / I. 9 V pil, 2 V LED, 10 mA için 700 Ω çıkıyor, en yakın standart değer 680 Ω. #devre', at: Date.now() - 9 * H, likes: [], replies: [] },
+  { id: 's3', sample: true, author: { name: 'Örnek kullanıcı', handle: 'ornek4', color: '#DCE6FF', bolum: 'Bilgisayar Programcılığı' }, kind: 'soru', text: 'WHERE ile HAVING ne zaman kullanılıyor? AVG yazınca WHERE hata veriyor. #sql #final', at: Date.now() - 26 * H, likes: [], replies: [] },
 ];
 
 const QUESTIONS = [
@@ -39,7 +39,7 @@ function Post({ p, user, onLike, onReply, onDelete }) {
       <div className="post-body">
         <div className="post-head">
           <strong>{p.author.name}</strong>
-          {p.author.team && <span className="tag dark">Ekip</span>}
+          {p.author.team && <span className="tag pro">Ekip</span>}
           <span className="muted">@{p.author.handle} · {timeAgo(p.at)}</span>
           {p.kind && <span className={'kind k-' + p.kind}>{KINDS[p.kind]}</span>}
           {p.sample && <span className="tag">örnek</span>}
@@ -62,7 +62,7 @@ function Post({ p, user, onLike, onReply, onDelete }) {
             {open && (
               <form className="reply-form" onSubmit={(e) => { e.preventDefault(); if (txt.trim()) { onReply(p.id, txt.trim()); setTxt(''); } }}>
                 <input value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Yanıtını yaz…" maxLength={280} aria-label="Yanıt" />
-                <button className="btn dark sm" type="submit" disabled={!txt.trim()}>Yanıtla</button>
+                <button className="btn primary sm" type="submit" disabled={!txt.trim()}>Yanıtla</button>
               </form>
             )}
           </div>
@@ -125,8 +125,8 @@ export default function Community({ user, streak, go, requireAuth, markActive })
             <h2>Topluluğa katıl</h2>
             <p>Ücretsiz hesapla gönderi paylaşabilir, yanıt yazabilir ve günlük seri kazanabilirsin.</p>
             <div className="cta center">
-              <button className="btn dark" onClick={() => requireAuth('topluluk')}>Ücretsiz kayıt ol</button>
-              <button className="btn ghost-b" onClick={() => requireAuth('topluluk', 'giris')}>Giriş yap</button>
+              <button className="btn primary" onClick={() => requireAuth('topluluk')}>Ücretsiz kayıt ol</button>
+              <button className="btn soft" onClick={() => requireAuth('topluluk', 'giris')}>Giriş yap</button>
             </div>
             </div>
           </div>
@@ -173,7 +173,7 @@ export default function Community({ user, streak, go, requireAuth, markActive })
                   {TAGS.map((t) => <option key={t} value={t}>#{t}</option>)}
                 </select>
                 <span className={'count' + (text.length > 260 ? ' warn' : '')}>{280 - text.length}</span>
-                <button className="btn dark sm" type="submit" disabled={!text.trim()}><Icon name="send" size={15} /> Paylaş</button>
+                <button className="btn primary sm" type="submit" disabled={!text.trim()}><Icon name="send" size={15} /> Paylaş</button>
               </div>
             </div>
           </form>

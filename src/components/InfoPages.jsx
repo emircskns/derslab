@@ -1,6 +1,6 @@
 import { BRAND, PLANS, tl } from '../config.js';
 import { DEPARTMENTS, totals } from '../content/catalog.js';
-import { Icon } from './common.jsx';
+import { Icon, IconTile } from './common.jsx';
 
 export const FAQ = [
   { q: 'DersLab ücretsiz mi?', a: `Kayıt ücretsiz ve her derste ilk konu kayıtlı herkese açık. Tüm konular için aylık ${tl(PLANS[0].price)}, dönemlik ${tl(PLANS[1].price)} veya yıllık ${tl(PLANS[2].price)} paketlerinden birini seçebilirsin.` },
@@ -18,30 +18,30 @@ export function Faq() {
     <div className="page narrow">
       <header className="page-head"><h1>Sık sorulan sorular</h1><p className="lead">Aradığın cevap yoksa bize yaz: {BRAND.email}</p></header>
       <div className="faq">
-        {FAQ.map((f, i) => <details key={f.q} open={i === 0}><summary>{f.q}</summary><p>{f.a}</p></details>)}
+        {FAQ.map((f, i) => <details key={f.q} open={i === 0} data-reveal><summary>{f.q}<Icon name="down" size={18} /></summary><p>{f.a}</p></details>)}
       </div>
     </div>
   );
 }
 
 const FEATURES = [
-  { icon: 'terminal', color: '#C8F03C', title: 'Gerçek gibi çalışan ortamlar', text: 'Linux terminali, C editörü, SQL veritabanı ve devre tahtası tarayıcında açılır. Kurulum gerekmez.' },
-  { icon: 'spark', color: '#FF8A65', title: 'Türkçe hata açıklaması', text: 'Kodun çalışmazsa hangi satırda ve neden hata olduğunu Türkçe, anlaşılır bir dille söyler.' },
-  { icon: 'check', color: '#7CC4FF', title: 'Otomatik görev kontrolü', text: 'Her konunun görevleri var. Doğru yaptığında görev kendiliğinden işaretlenir, ilerlemen kaydedilir.' },
-  { icon: 'flame', color: '#FFB547', title: 'Günlük seri ve rozetler', text: 'Her gün en az bir görev tamamla, serini koru. Profilinde takvimini ve rozetlerini gör.' },
-  { icon: 'users', color: '#B8A8FF', title: 'Öğrencilere özel topluluk', text: 'Takıldığın yeri sor, başkalarına yardım et, günün sorusunu çöz. Sadece kayıtlı öğrencilere açık.' },
-  { icon: 'book', color: '#8EE3C0', title: 'Sınav odaklı konu anlatımı', text: 'Uzun kitap bölümleri yerine sınavda çıkan kısımlar. Her konunun sonunda "sınav notu" kutuları.' },
+  { icon: 'terminal', color: '#3B6CF6', title: 'Gerçek gibi çalışan ortamlar', text: 'Linux terminali, C editörü, SQL veritabanı ve devre tahtası tarayıcında açılır. Kurulum gerekmez.' },
+  { icon: 'spark', color: '#F43F5E', title: 'Türkçe hata açıklaması', text: 'Kodun çalışmazsa hangi satırda ve neden hata olduğunu Türkçe, anlaşılır bir dille söyler.' },
+  { icon: 'check', color: '#14B8A6', title: 'Otomatik görev kontrolü', text: 'Her konunun görevleri var. Doğru yaptığında görev kendiliğinden işaretlenir, ilerlemen kaydedilir.' },
+  { icon: 'flame', color: '#F59E0B', title: 'Günlük seri ve rozetler', text: 'Her gün en az bir görev tamamla, serini koru. Profilinde takvimini ve rozetlerini gör.' },
+  { icon: 'users', color: '#8B5CF6', title: 'Öğrencilere özel topluluk', text: 'Takıldığın yeri sor, başkalarına yardım et, günün sorusunu çöz. Sadece kayıtlı öğrencilere açık.' },
+  { icon: 'book', color: '#06B6D4', title: 'Sınav odaklı konu anlatımı', text: 'Uzun kitap bölümleri yerine sınavda çıkan kısımlar. Her konunun sonunda "sınav notu" kutuları.' },
 ];
 
 const LABS = [
-  { name: 'Linux terminali', dept: 'Bilgisayar Programcılığı', status: 'Açık', icon: 'terminal', color: '#C8F03C' },
-  { name: 'C kod editörü', dept: 'Bilgisayar Programcılığı', status: 'Açık', icon: 'code', color: '#C8F03C' },
-  { name: 'SQL ortamı', dept: 'Bilgisayar Programcılığı', status: 'Açık', icon: 'db', color: '#C8F03C' },
-  { name: 'Devre tahtası', dept: 'Elektrik', status: 'Deneme', icon: 'wave', color: '#FFB547' },
-  { name: 'Anatomi atlası', dept: 'Sağlık Bilimleri', status: 'Yakında', icon: 'heart', color: '#FF8A65' },
-  { name: 'T-hesap ve yevmiye', dept: 'İşletme ve Muhasebe', status: 'Yakında', icon: 'chart', color: '#7CC4FF' },
-  { name: 'Kuvvet ve moment tahtası', dept: 'Makine', status: 'Yakında', icon: 'gear', color: '#B8A8FF' },
-  { name: 'İstatistik laboratuvarı', dept: 'Psikoloji', status: 'Yakında', icon: 'brain', color: '#FFB547' },
+  { name: 'Linux terminali', dept: 'Bilgisayar Programcılığı', status: 'Açık', icon: 'terminal', color: '#3B6CF6' },
+  { name: 'C kod editörü', dept: 'Bilgisayar Programcılığı', status: 'Açık', icon: 'code', color: '#3B6CF6' },
+  { name: 'SQL ortamı', dept: 'Bilgisayar Programcılığı', status: 'Açık', icon: 'db', color: '#3B6CF6' },
+  { name: 'Devre tahtası', dept: 'Elektrik', status: 'Deneme', icon: 'wave', color: '#F59E0B' },
+  { name: 'Anatomi atlası', dept: 'Sağlık Bilimleri', status: 'Yakında', icon: 'heart', color: '#F43F5E' },
+  { name: 'T-hesap ve yevmiye', dept: 'İşletme ve Muhasebe', status: 'Yakında', icon: 'chart', color: '#14B8A6' },
+  { name: 'Kuvvet ve moment tahtası', dept: 'Makine', status: 'Yakında', icon: 'gear', color: '#8B5CF6' },
+  { name: 'İstatistik laboratuvarı', dept: 'Psikoloji', status: 'Yakında', icon: 'brain', color: '#F59E0B' },
 ];
 
 export function Features({ go, user, requireAuth }) {
@@ -53,8 +53,8 @@ export function Features({ go, user, requireAuth }) {
       </header>
       <div className="feat-list">
         {FEATURES.map((f) => (
-          <div key={f.title} className="feat-item">
-            <span className="fi-icon" style={{ background: f.color }}><Icon name={f.icon} size={22} /></span>
+          <div key={f.title} className="card feat-item" data-reveal>
+            <IconTile icon={f.icon} color={f.color} size={48} />
             <div><h3>{f.title}</h3><p>{f.text}</p></div>
           </div>
         ))}
@@ -64,8 +64,8 @@ export function Features({ go, user, requireAuth }) {
         <p className="lead">Her bölüme kendi pratik aracı. Yeni bölümlerle birlikte yeni ortamlar ekleniyor.</p>
         <div className="lab-table">
           {LABS.map((l) => (
-            <div key={l.name} className="lt-item">
-              <span className="ci-icon sm" style={{ background: l.color }}><Icon name={l.icon} size={18} /></span>
+            <div key={l.name} className="lt-item" data-reveal>
+              <IconTile icon={l.icon} color={l.color} size={40} />
               <span className="lt-name"><strong>{l.name}</strong><small>{l.dept}</small></span>
               <span className={'tag ' + (l.status === 'Açık' ? 'ok' : l.status === 'Deneme' ? 'warn' : '')}>{l.status}</span>
             </div>
@@ -75,7 +75,7 @@ export function Features({ go, user, requireAuth }) {
       <section className="cta-band">
         <h2>Bir konuyu şimdi dene</h2>
         <p>Kayıt ol, İşletim Sistemleri'nin ilk konusunda terminali aç.</p>
-        <button className="btn lime lg" onClick={() => (user ? go('konu-os-1') : requireAuth('konu-os-1'))}>Başla</button>
+        <button className="btn white lg" onClick={() => (user ? go('konu-os-1') : requireAuth('konu-os-1'))}>Başla</button>
       </section>
     </div>
   );
@@ -100,15 +100,15 @@ export function About({ go }) {
         </ul>
         <h2>Yol haritası</h2>
         <ol className="roadmap">
-          <li><span className="rm-dot" style={{ background: '#C8F03C' }} /><div><b>Aralık 2026</b><p>Bilgisayar Programcılığı dersleri, Elektrik denemesi, topluluk.</p></div></li>
-          <li><span className="rm-dot" style={{ background: '#FFB547' }} /><div><b>Ocak 2027</b><p>Final dönemi: yeni konular, ödeme sistemi, gerçek hesaplar.</p></div></li>
-          <li><span className="rm-dot" style={{ background: '#FF8A65' }} /><div><b>Bahar dönemi</b><p>Sağlık, İşletme ve Muhasebe bölümleri; mobil uygulama.</p></div></li>
-          <li><span className="rm-dot" style={{ background: '#7CC4FF' }} /><div><b>Sonraki adım</b><p>Yapay zekâ destekli çalışma asistanı.</p></div></li>
+          <li><span className="rm-dot" style={{ background: '#3B6CF6' }} /><div><b>Aralık 2026</b><p>Bilgisayar Programcılığı dersleri, Elektrik denemesi, topluluk.</p></div></li>
+          <li><span className="rm-dot" style={{ background: '#F59E0B' }} /><div><b>Ocak 2027</b><p>Final dönemi: yeni konular, ödeme sistemi, gerçek hesaplar.</p></div></li>
+          <li><span className="rm-dot" style={{ background: '#F43F5E' }} /><div><b>Bahar dönemi</b><p>Sağlık, İşletme ve Muhasebe bölümleri; mobil uygulama.</p></div></li>
+          <li><span className="rm-dot" style={{ background: '#14B8A6' }} /><div><b>Sonraki adım</b><p>Yapay zekâ destekli çalışma asistanı.</p></div></li>
         </ol>
         <h2>Bize katıl</h2>
         <p>Bölümünün ders notlarını düzenli tutuyor musun? İçerik ekibimize katılabilirsin. Yazmak için: {BRAND.email}</p>
       </section>
-      <div className="cta"><button className="btn dark" onClick={() => go('dersler')}>Derslere göz at</button><button className="btn ghost-b" onClick={() => go('topluluk')}>Topluluğa katıl</button></div>
+      <div className="cta"><button className="btn primary" onClick={() => go('dersler')}>Derslere göz at</button><button className="btn soft" onClick={() => go('topluluk')}>Topluluğa katıl</button></div>
     </div>
   );
 }

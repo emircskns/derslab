@@ -28,14 +28,14 @@ export const COURSES = {
 
 // status: 'active' (açık) | 'beta' (deneme) | 'soon' (yakında)
 export const DEPARTMENTS = [
-  { id: 'bp', title: 'Bilgisayar Programcılığı', field: 'Yazılım', status: 'active', color: '#C8F03C', icon: 'code', courses: ['os', 'c', 'sql'], lab: 'Terminal, kod editörü ve veritabanı' },
-  { id: 'elk', title: 'Elektrik', field: 'Mühendislik', status: 'beta', color: '#FFB547', icon: 'bolt', courses: ['devre'], lab: 'Sanal devre tahtası' },
-  { id: 'saglik', title: 'Sağlık Bilimleri', field: 'Sağlık', status: 'soon', color: '#FF8A65', icon: 'heart', planned: ['Anatomi', 'Fizyoloji', 'Tıbbi Terminoloji'], lab: 'Etkileşimli anatomi atlası: yapıları etiketle, kendini sına' },
-  { id: 'isletme', title: 'İşletme ve Muhasebe', field: 'İktisadi bilimler', status: 'soon', color: '#7CC4FF', icon: 'chart', planned: ['Genel Muhasebe', 'Finansal Matematik', 'İktisada Giriş'], lab: 'Yevmiye defteri ve T-hesap simülatörü' },
-  { id: 'makine', title: 'Makine ve Mekatronik', field: 'Mühendislik', status: 'soon', color: '#B8A8FF', icon: 'gear', planned: ['Teknik Resim', 'Statik', 'Malzeme Bilgisi'], lab: 'Kuvvet ve moment hesap tahtası' },
-  { id: 'mimarlik', title: 'Mimarlık ve İç Mimarlık', field: 'Tasarım', status: 'soon', color: '#8EE3C0', icon: 'ruler', planned: ['Teknik Çizim', 'Yapı Bilgisi', 'Mimarlık Tarihi'], lab: 'Ölçekli çizim ve plan okuma alıştırmaları' },
-  { id: 'psikoloji', title: 'Psikoloji', field: 'Sosyal bilimler', status: 'soon', color: '#FFB547', icon: 'brain', planned: ['Araştırma Yöntemleri', 'İstatistik', 'Gelişim Psikolojisi'], lab: 'Gerçek veri setiyle istatistik laboratuvarı' },
-  { id: 'hukuk', title: 'Hukuk ve Adalet', field: 'Hukuk', status: 'soon', color: '#7CC4FF', icon: 'scale', planned: ['Anayasa Hukuku', 'Medeni Hukuk', 'Ceza Hukuku'], lab: 'Vaka çözme kartları ve madde eşleştirme' },
+  { id: 'bp', title: 'Bilgisayar Programcılığı', short: 'Yazılım, veritabanı ve işletim sistemleri.', field: 'Yazılım', status: 'active', color: '#3B6CF6', icon: 'code', courses: ['os', 'c', 'sql'], lab: 'Terminal, kod editörü ve veritabanı' },
+  { id: 'elk', title: 'Elektrik', short: 'Devre analizi ve temel elektrik.', field: 'Mühendislik', status: 'beta', color: '#F59E0B', icon: 'bolt', courses: ['devre'], lab: 'Sanal devre tahtası' },
+  { id: 'saglik', title: 'Sağlık Bilimleri', field: 'Sağlık', status: 'soon', color: '#F43F5E', icon: 'heart', planned: ['Anatomi', 'Fizyoloji', 'Tıbbi Terminoloji'], lab: 'Etkileşimli anatomi atlası: yapıları etiketle, kendini sına' },
+  { id: 'isletme', title: 'İşletme ve Muhasebe', field: 'İktisadi bilimler', status: 'soon', color: '#14B8A6', icon: 'chart', planned: ['Genel Muhasebe', 'Finansal Matematik', 'İktisada Giriş'], lab: 'Yevmiye defteri ve T-hesap simülatörü' },
+  { id: 'makine', title: 'Makine ve Mekatronik', field: 'Mühendislik', status: 'soon', color: '#8B5CF6', icon: 'gear', planned: ['Teknik Resim', 'Statik', 'Malzeme Bilgisi'], lab: 'Kuvvet ve moment hesap tahtası' },
+  { id: 'mimarlik', title: 'Mimarlık ve İç Mimarlık', field: 'Tasarım', status: 'soon', color: '#06B6D4', icon: 'ruler', planned: ['Teknik Çizim', 'Yapı Bilgisi', 'Mimarlık Tarihi'], lab: 'Ölçekli çizim ve plan okuma alıştırmaları' },
+  { id: 'psikoloji', title: 'Psikoloji', field: 'Sosyal bilimler', status: 'soon', color: '#EC4899', icon: 'brain', planned: ['Araştırma Yöntemleri', 'İstatistik', 'Gelişim Psikolojisi'], lab: 'Gerçek veri setiyle istatistik laboratuvarı' },
+  { id: 'hukuk', title: 'Hukuk ve Adalet', field: 'Hukuk', status: 'soon', color: '#6366F1', icon: 'scale', planned: ['Anayasa Hukuku', 'Medeni Hukuk', 'Ceza Hukuku'], lab: 'Vaka çözme kartları ve madde eşleştirme' },
 ];
 
 export const activeDepts = () => DEPARTMENTS.filter((d) => d.status !== 'soon');

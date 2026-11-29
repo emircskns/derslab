@@ -1,57 +1,55 @@
 import { DEPARTMENTS } from '../content/catalog.js';
-import { Icon, LAB_ICON, AccessTag, canOpen, doneCount, courseStats } from './common.jsx';
+import { Icon, IconTile, LAB_ICON, AccessTag, canOpen, doneCount, courseStats } from './common.jsx';
 
 export default function Course({ course, progress, user, premium, demo, go, requireAuth }) {
   const dept = DEPARTMENTS.find((d) => d.id === course.dept);
   const s = courseStats(progress, course);
-  const open = (i) => {
-    const target = `konu-${course.id}-${i + 1}`;
-    if (!user) return requireAuth(target);
-    if (canOpen(i, { user, premium, demo })) go(target);
-    else go('paketler');
-  };
+
+  if (!user) {
+    return (
+      <div className="page">
+        <div className="card empty-state" data-reveal>
+          <IconTile icon="lock" color={dept.color} size={60} />
+          <h2>Bu ders kayıtlı öğrencilere açık</h2>
+          <p>Ücretsiz kayıt ol, bölümünü seç ve ilk konuyu hemen dene.</p>
+          <div className="cta center"><button className="btn primary" onClick={() => requireAuth('ders-' + course.id)}>Ücretsiz kayıt ol</button><button className="btn soft" onClick={() => requireAuth('ders-' + course.id, 'giris')}>Giriş yap</button></div>
+        </div>
+      </div>
+    );
+  }
+
+  const open = (i) => (canOpen(i, { user, premium, demo }) ? go(`konu-${course.id}-${i + 1}`) : go('paketler'));
   return (
     <div className="page">
-      <p className="crumbs"><a href="#dersler">Dersler</a> <span>/</span> <a href={'#bolum-' + dept.id}>{dept.title}</a> <span>/</span> {course.title}</p>
-      <header className="course-hero" style={{ '--dc': dept.color }}>
-        <span className="dh-icon"><Icon name={LAB_ICON[course.lab]} size={30} /></span>
-        <div className="ch-main">
+      <p className="crumbs"><a href="#derslerim">Derslerim</a> <Icon name="right" size={14} /> {course.title}</p>
+      <header className="hero-card" style={{ '--dc': dept.color }} data-reveal>
+        <IconTile icon={LAB_ICON[course.lab]} color={dept.color} size={64} />
+        <div className="hc-main">
           <h1>{course.title}</h1>
           <p className="lead">{course.desc}</p>
-          <div className="ch-meta">
+          <div className="hc-meta">
             <span><Icon name="book" size={16} /> {course.lessons.length} konu</span>
             <span><Icon name="check" size={16} /> {s.total} görev</span>
             <span><Icon name={LAB_ICON[course.lab]} size={16} /> {course.labName}</span>
           </div>
         </div>
-        {user && (
-          <div className="ch-prog">
-            <span className="ring big" style={{ '--p': s.pct }}><b>%{s.pct}</b></span>
-            <small>{s.done}/{s.total} görev</small>
-          </div>
-        )}
+        <div className="ring" style={{ '--p': s.pct, '--rc': dept.color }}><b>%{s.pct}</b></div>
       </header>
-      {!user && (
-        <div className="notice">
-          <Icon name="lock" size={18} />
-          <span>Dersleri açmak için ücretsiz hesap gerekli. Kayıt olunca her derste ilk konu ücretsiz.</span>
-          <button className="btn dark sm" onClick={() => requireAuth('ders-' + course.id)}>Kayıt ol</button>
-        </div>
-      )}
       <ol className="lesson-list">
         {course.lessons.map((l, i) => {
           const done = doneCount(progress, course, l);
           const ok = canOpen(i, { user, premium, demo });
           const full = done === l.tasks.length;
           return (
-            <li key={l.id}>
-              <button className={'lesson-row' + (ok ? '' : ' locked')} onClick={() => open(i)}>
-                <span className={'num' + (full ? ' full' : '')}>{full ? <Icon name="check" size={16} /> : i + 1}</span>
+            <li key={l.id} data-reveal style={{ '--d': i * 50 + 'ms' }}>
+              <button className={'card lesson-row' + (ok ? '' : ' locked')} onClick={() => open(i)}>
+                <span className={'num' + (full ? ' full' : '')}>{full ? <Icon name="check" size={16} stroke={3} /> : ok ? i + 1 : <Icon name="lock" size={15} />}</span>
                 <span className="lr-main">
                   <strong>{l.title}</strong>
-                  <small>{l.minutes} dk · {done}/{l.tasks.length} görev</small>
+                  <small><Icon name="clock" size={13} /> {l.minutes} dk · {done}/{l.tasks.length} görev</small>
                 </span>
                 <AccessTag index={i} user={user} premium={premium} demo={demo} />
+                <Icon name="right" size={18} className="lr-arrow" />
               </button>
             </li>
           );

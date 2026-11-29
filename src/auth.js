@@ -1,7 +1,7 @@
 // Önizleme hesap sistemi: hesaplar bu tarayıcıda saklanır. Gerçek sürümde Supabase Auth'a taşınacak.
 import { store } from './store.js';
 
-const COLORS = ['#C8F03C', '#FFB547', '#7CC4FF', '#FF8A65', '#B8A8FF', '#8EE3C0'];
+const COLORS = ['#DCE6FF', '#FFE7CC', '#D9F5EC', '#FDE2E7', '#EAE3FF', '#D6F3FA'];
 
 async function hash(text) {
   try {
@@ -21,7 +21,11 @@ export function makeHandle(name) {
   return (name.toLowerCase().replace(/[çğıöşüİ]/g, (c) => map[c] || c).replace(/[^a-z0-9]+/g, '').slice(0, 14) || 'ogrenci');
 }
 
-export async function register({ name, email, password, bolum, sinif, ref }) {
+export function emailTaken(email) {
+  return !!accounts()[email.trim().toLowerCase()];
+}
+
+export async function register({ name, email, password, deptId, bolum, sinif, ref }) {
   const all = accounts();
   const key = email.trim().toLowerCase();
   if (all[key]) throw new Error('Bu e-posta ile zaten bir hesap var. Giriş yapmayı dene.');
@@ -30,6 +34,7 @@ export async function register({ name, email, password, bolum, sinif, ref }) {
     email: key,
     name: name.trim(),
     handle: makeHandle(name) + Math.floor(10 + Math.random() * 89),
+    deptId: deptId || null,
     bolum: bolum || '',
     sinif: sinif || '',
     color: COLORS[Math.floor(Math.random() * COLORS.length)],

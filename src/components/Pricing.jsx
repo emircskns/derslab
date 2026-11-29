@@ -46,13 +46,13 @@ export default function Pricing({ user, premium, setUser, requireAuth, go }) {
           <h3>Ücretsiz</h3>
           <div className="price"><b>0 TL</b></div>
           <p className="muted">Kayıt ol, her derste ilk konuyu dene.</p>
-          {!user ? <button className="btn ghost-b full" onClick={() => requireAuth('dersler')}>Ücretsiz kayıt ol</button> : <span className="tag ok">Hesabın açık</span>}
+          {!user ? <button className="btn soft full" onClick={() => requireAuth('dersler')}>Ücretsiz kayıt ol</button> : <span className="tag ok">Hesabın açık</span>}
         </div>
         {PLANS.map((p) => {
           const price = priceFor(p.id, coupon);
           return (
             <button key={p.id} className={'plan' + (picked === p.id ? ' on' : '') + (p.best ? ' best' : '')} onClick={() => setPicked(p.id)} aria-pressed={picked === p.id}>
-              {p.best && <span className="tag lime ribbon">Önerilen</span>}
+              {p.best && <span className="tag accent ribbon">Önerilen</span>}
               <h3>{p.name}</h3>
               <div className="price">
                 {price !== p.price && <s>{tl(p.price)}</s>}
@@ -70,7 +70,7 @@ export default function Pricing({ user, premium, setUser, requireAuth, go }) {
           <label htmlFor="cp">Kupon kodu</label>
           <div className="row">
             <input id="cp" value={codeIn} onChange={(e) => setCodeIn(e.target.value)} placeholder="örn: LANSMAN" autoCapitalize="characters" />
-            <button className="btn ghost-b" type="submit">Uygula</button>
+            <button className="btn soft" type="submit">Uygula</button>
           </div>
           {msg && <p className={coupon ? 'ok-txt' : 'form-err'}>{msg}</p>}
         </form>
@@ -80,7 +80,7 @@ export default function Pricing({ user, premium, setUser, requireAuth, go }) {
           ) : (
             <>
               <div className="sum-row"><span>{plan.name} paket</span><b>{tl(priceFor(plan.id, coupon))}</b></div>
-              <button className="btn dark lg full" onClick={buy}>{user ? 'Paketi başlat' : 'Kayıt ol ve başlat'}</button>
+              <button className="btn primary lg full" onClick={buy}>{user ? 'Paketi başlat' : 'Kayıt ol ve başlat'}</button>
               <p className="muted sm">Önizleme: kartla ödeme (iyzico/PayTR) henüz bağlı değil. Bu buton paketi sadece bu tarayıcıda açar.</p>
             </>
           )}
@@ -109,7 +109,7 @@ export default function Pricing({ user, premium, setUser, requireAuth, go }) {
           <h2>Arkadaşını getir, ikiniz de kazanın</h2>
           <p>Kayıt olurken arkadaşının davet kodunu yazan herkes ve kod sahibi <strong>1 hafta Premium</strong> kazanır. Kodun profil sayfanda.</p>
         </div>
-        <button className="btn dark" onClick={() => (user ? go('profil') : requireAuth('profil'))}>Davet kodumu al</button>
+        <button className="btn primary" onClick={() => (user ? go('profil') : requireAuth('profil'))}>Davet kodumu al</button>
       </section>
     </div>
   );

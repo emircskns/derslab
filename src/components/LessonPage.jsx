@@ -22,14 +22,14 @@ function Gate({ index, course, user, go, requireAuth }) {
           <>
             <p className="lead">Konuları açmak için ücretsiz hesap oluştur. {lessonAccess(index) === 'free' ? 'Bu konu kayıt olunca ücretsiz.' : 'Her derste ilk konu ücretsiz.'}</p>
             <div className="cta center">
-              <button className="btn dark lg" onClick={() => requireAuth(target, 'kayit')}>Ücretsiz kayıt ol</button>
-              <button className="btn ghost-b lg" onClick={() => requireAuth(target, 'giris')}>Giriş yap</button>
+              <button className="btn primary lg" onClick={() => requireAuth(target, 'kayit')}>Ücretsiz kayıt ol</button>
+              <button className="btn soft lg" onClick={() => requireAuth(target, 'giris')}>Giriş yap</button>
             </div>
           </>
         ) : (
           <>
             <p className="lead">Bu konu Premium paketlerde. Tüm bölümler, tüm dersler ve tüm ortamlar aylık {tl(PLANS[0].price)}, dönemlik {tl(PLANS[1].price)}.</p>
-            <div className="cta center"><button className="btn dark lg" onClick={() => go('paketler')}>Paketleri gör</button></div>
+            <div className="cta center"><button className="btn primary lg" onClick={() => go('paketler')}>Paketleri gör</button></div>
           </>
         )}
       </div>
@@ -150,7 +150,7 @@ export default function LessonPage({ course, index, progress, setProgress, user,
                 <strong>Konu tamamlandı</strong>
                 <p>{nextIndex == null ? 'Bu dersin tüm konularını bitirdin.' : nextOpen ? 'Sıradaki konuya geçebilirsin.' : `Sıradaki konular Premium'da. LANSMAN koduyla dönemlik paket ${tl(799)}.`}</p>
               </div>
-              <button className="btn dark" onClick={goNext}>{nextIndex == null ? 'Derse dön' : nextOpen ? 'Sonraki konu' : 'Paketleri gör'} <Icon name="arrow" size={16} /></button>
+              <button className="btn primary" onClick={goNext}>{nextIndex == null ? 'Derse dön' : nextOpen ? 'Sonraki konu' : 'Paketleri gör'} <Icon name="arrow" size={16} /></button>
             </div>
           )}
         </section>

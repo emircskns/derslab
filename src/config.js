@@ -7,6 +7,15 @@ export const BRAND = {
   email: 'merhaba@derslab.tech',
 };
 
+// Sosyal medya: hesap adları gelince url'leri güncelle
+export const SOCIAL = [
+  { id: 'instagram', label: 'Instagram', url: 'https://www.instagram.com/' },
+  { id: 'tiktok', label: 'TikTok', url: 'https://www.tiktok.com/' },
+  { id: 'youtube', label: 'YouTube', url: 'https://www.youtube.com/' },
+  { id: 'x', label: 'X', url: 'https://x.com/' },
+  { id: 'linkedin', label: 'LinkedIn', url: 'https://www.linkedin.com/' },
+];
+
 // Paketler (TL)
 export const PLANS = [
   { id: 'monthly', name: 'Aylık', price: 299, months: 1, per: '/ ay', note: 'Vize ya da final haftası için. İstediğin zaman iptal.' },
