@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { register, login, emailTaken } from '../auth.js';
+import { signUp, signIn, sendReset, resendConfirm, niceError } from '../api.js';
 import { DEPARTMENTS } from '../content/catalog.js';
 import { validators, passwordStrength, formTimer, isBot, rateLimit, lockState, registerFail, clearFails } from '../security.js';
 import { Icon, IconTile, LogoMark, Modal } from './common.jsx';
@@ -33,7 +33,7 @@ function Field({ id, label, hint, error, children }) {
   );
 }
 
-// mode: 'kayit' | 'giris' | 'bolum' (giriş yapmış ama bölüm seçmemiş kullanıcı)
+// mode: 'kayit' | 'giris' | 'sifre' (şifremi unuttum) | 'bolum' (giriş yapmış ama bölüm seçmemiş kullanıcı)
 export default function AuthModal({ open, mode, setMode, onClose, onAuthed, user, onUpdate }) {
   const [step, setStep] = useState(1);
   const [f, setF] = useState({ name: '', email: '', password: '', ref: '', deptId: '', sinif: '1', ok: false, website: '' });
@@ -41,9 +41,10 @@ export default function AuthModal({ open, mode, setMode, onClose, onAuthed, user
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [showPw, setShowPw] = useState(false);
+  const [sent, setSent] = useState(null); // { kind: 'confirm' | 'reset', email }
   const timer = useRef(formTimer());
 
-  useEffect(() => { if (open) { setErr(''); setErrs({}); setStep(mode === 'bolum' ? 2 : 1); timer.current = formTimer(); } }, [open, mode]);
+  useEffect(() => { if (open) { setErr(''); setErrs({}); setSent(null); setStep(mode === 'bolum' ? 2 : 1); timer.current = formTimer(); } }, [open, mode]);
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }); if (errs[k]) setErrs({ ...errs, [k]: null }); };
   const blur = (k) => () => { const v = validators[k]?.(f[k]); if (mode === 'kayit' && f[k]) setErrs((x) => ({ ...x, [k]: v })); };
   const isReg = mode === 'kayit' || mode === 'bolum';
@@ -62,14 +63,30 @@ export default function AuthModal({ open, mode, setMode, onClose, onAuthed, user
       const l = lockState(key);
       if (l.locked) { setErr(`Çok fazla hatalı deneme. ${Math.ceil(l.wait / 60)} dakika sonra tekrar dene.`); return; }
       setBusy(true);
-      try { const u = await login(f.email, f.password); clearFails(key); onAuthed(u, false); }
-      catch (x) { registerFail(key); setErr(x.message); }
+      try {
+        const u = await signIn(f.email, f.password);
+        clearFails(key);
+        if (!u) throw new Error('Profilin bulunamadı. Lütfen destek ekibine yaz.');
+        onAuthed(u, false);
+      } catch (x) {
+        if (!/doğrulamadın/.test(x.message)) registerFail(key);
+        setErr(x.message);
+      } finally { setBusy(false); }
+      return;
+    }
+    if (mode === 'sifre') {
+      const ev = validators.email(f.email);
+      if (ev) { setErrs({ email: ev }); return; }
+      const rl = rateLimit('reset', 3, 15 * 60 * 1000);
+      if (!rl.ok) return setErr(`Çok fazla istek. ${Math.ceil(rl.wait / 60)} dakika sonra tekrar dene.`);
+      setBusy(true);
+      try { await sendReset(f.email); setSent({ kind: 'reset', email: f.email.trim() }); }
+      catch (x) { setErr(niceError(x)); }
       finally { setBusy(false); }
       return;
     }
     if (step === 1) {
       const e1 = { name: validators.name(f.name), email: validators.email(f.email), password: validators.password(f.password), ref: f.ref ? validators.code(f.ref) : null };
-      if (!e1.email && emailTaken(f.email)) e1.email = 'Bu e-posta ile zaten bir hesap var. Giriş yapmayı dene.';
       setErrs(e1);
       if (Object.values(e1).some(Boolean)) return;
       return setStep(2);
@@ -80,22 +97,59 @@ export default function AuthModal({ open, mode, setMode, onClose, onAuthed, user
     }
     if (mode === 'kayit' && !f.ok) return setErr('Devam etmek için Kullanım Koşulları ve Gizlilik Politikası\'nı onayla.');
     const dept = DEPARTMENTS.find((d) => d.id === f.deptId);
-    if (mode === 'bolum') { onUpdate({ ...user, deptId: dept.id, bolum: dept.title, sinif: f.sinif }); return; }
+    if (mode === 'bolum') {
+      setBusy(true);
+      try { await onUpdate({ deptId: dept.id, sinif: f.sinif }); } catch (x) { setErr(niceError(x)); } finally { setBusy(false); }
+      return;
+    }
     const rl = rateLimit('signup', 3, 60 * 60 * 1000);
     if (!rl.ok) return setErr(`Bu cihazdan çok fazla hesap açıldı. ${Math.ceil(rl.wait / 60)} dakika sonra tekrar dene.`);
     setBusy(true);
     try {
-      const u = await register({ name: f.name.trim().replace(/\s+/g, ' '), email: f.email.trim(), password: f.password, deptId: dept.id, bolum: dept.title, sinif: f.sinif, ref: f.ref });
-      onAuthed(u, true);
-    } catch (x) { setErr(x.message); } finally { setBusy(false); }
+      const r = await signUp({ name: f.name.trim().replace(/\s+/g, ' '), email: f.email.trim(), password: f.password, deptId: dept.id, sinif: f.sinif, ref: f.ref });
+      if (r.needsConfirm) setSent({ kind: 'confirm', email: f.email.trim() });
+      else if (r.user) onAuthed(r.user, true);
+      else throw new Error('Hesap oluşturuldu ama profil yüklenemedi. Giriş yapmayı dene.');
+    } catch (x) {
+      // e-posta zaten kayıtlıysa ilk adıma dön ve alanda göster
+      if (/zaten bir hesap/.test(x.message)) { setStep(1); setErrs({ email: x.message }); } else setErr(x.message);
+    } finally { setBusy(false); }
   };
 
+  const resend = async () => {
+    const rl = rateLimit('resend', 2, 10 * 60 * 1000);
+    if (!rl.ok) return setErr(`Biraz bekle. ${Math.ceil(rl.wait / 60)} dakika sonra tekrar gönderebilirsin.`);
+    try { await resendConfirm(sent.email); setErr(''); setSent({ ...sent, again: true }); } catch (x) { setErr(niceError(x)); }
+  };
+
+  if (sent) {
+    return (
+      <Modal open={open} onClose={onClose} size="md" label="E-postanı kontrol et">
+        <div className="auth-modal sent-box">
+          <span className="gate-icon"><Icon name="mail" size={26} /></span>
+          <h2>E-postanı kontrol et</h2>
+          {sent.kind === 'confirm'
+            ? <p><b>{sent.email}</b> adresine bir doğrulama bağlantısı gönderdik. Bağlantıya tıkladığında hesabın açılacak ve derslerine yönlendirileceksin.</p>
+            : <p>Bu adrese kayıtlı bir hesap varsa <b>{sent.email}</b> adresine şifre yenileme bağlantısı gönderdik.</p>}
+          <p className="muted sm">E-posta birkaç dakika içinde gelmezse gereksiz (spam) klasörüne de bak.</p>
+          {sent.again && <p className="ok-txt">Bağlantı tekrar gönderildi.</p>}
+          {err && <p className="form-err" role="alert">{err}</p>}
+          <div className="am-actions">
+            {sent.kind === 'confirm' && <button type="button" className="btn soft" onClick={resend}>Tekrar gönder</button>}
+            <button type="button" className="btn primary grow" onClick={() => { setSent(null); setMode('giris'); }}>Giriş ekranına dön</button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
   return (
-    <Modal open={open} onClose={mode === 'bolum' ? undefined : onClose} size={step === 2 && isReg ? 'lg' : 'md'} label={isReg ? 'Kayıt ol' : 'Giriş yap'}>
+    <Modal open={open} onClose={mode === 'bolum' ? undefined : onClose} size={step === 2 && isReg ? 'lg' : 'md'} label={isReg ? 'Kayıt ol' : mode === 'sifre' ? 'Şifremi unuttum' : 'Giriş yap'}>
       <form className="auth-modal" onSubmit={next} noValidate>
         <div className="am-head">
           <LogoMark size={44} />
           {mode === 'giris' && <><h2>Tekrar hoş geldin</h2><p>Hesabına giriş yap, kaldığın yerden devam et.</p></>}
+          {mode === 'sifre' && <><h2>Şifreni mi unuttun?</h2><p>E-posta adresini yaz, sana yenileme bağlantısı gönderelim.</p></>}
           {isReg && step === 1 && <><h2>Ücretsiz hesap oluştur</h2><p>Bir dakikadan kısa sürer.</p></>}
           {isReg && step === 2 && <><h2>Bölümünü seç</h2><p>Derslerini bölümüne göre hazırlayalım.</p></>}
           {isReg && step === 3 && <><h2>Son bir adım</h2><p>Kaçıncı sınıftasın?</p></>}
@@ -114,7 +168,11 @@ export default function AuthModal({ open, mode, setMode, onClose, onAuthed, user
               <Field id="li-pw" label="Şifre" error={errs.password}>
                 <div className="pw-wrap"><input id="li-pw" type={showPw ? 'text' : 'password'} value={f.password} onChange={set('password')} autoComplete="current-password" maxLength={128} {...aria('password')} /><button type="button" className="pw-eye" onClick={() => setShowPw(!showPw)} aria-label={showPw ? 'Şifreyi gizle' : 'Şifreyi göster'}>{showPw ? 'Gizle' : 'Göster'}</button></div>
               </Field>
+              <button type="button" className="link forgot" onClick={() => setMode('sifre')}>Şifremi unuttum</button>
             </>
+          )}
+          {mode === 'sifre' && (
+            <Field id="fp-email" label="E-posta" error={errs.email}><input id="fp-email" type="email" inputMode="email" value={f.email} onChange={set('email')} autoComplete="email" maxLength={120} {...aria('email')} /></Field>
           )}
           {isReg && step === 1 && (
             <>
@@ -145,17 +203,16 @@ export default function AuthModal({ open, mode, setMode, onClose, onAuthed, user
         <div className="am-actions">
           {isReg && step > (mode === 'bolum' ? 2 : 1) && <button type="button" className="btn soft" onClick={() => { setErr(''); setStep(step - 1); }}><Icon name="left" size={16} /> Geri</button>}
           <button className="btn primary grow" type="submit" disabled={busy}>
-            {busy ? 'Bekle…' : mode === 'giris' ? 'Giriş yap' : step < 3 ? 'Devam et' : mode === 'bolum' ? 'Kaydet' : 'Hesabımı oluştur'}
+            {busy ? 'Bekle…' : mode === 'giris' ? 'Giriş yap' : mode === 'sifre' ? 'Bağlantı gönder' : step < 3 ? 'Devam et' : mode === 'bolum' ? 'Kaydet' : 'Hesabımı oluştur'}
             {!busy && <Icon name="arrow" size={16} />}
           </button>
         </div>
 
         {mode !== 'bolum' && (
           <p className="am-switch">
-            {mode === 'giris' ? <>Hesabın yok mu? <button type="button" className="link" onClick={() => setMode('kayit')}>Kayıt ol</button></> : <>Zaten hesabın var mı? <button type="button" className="link" onClick={() => setMode('giris')}>Giriş yap</button></>}
+            {mode === 'sifre' ? <>Şifreni hatırladın mı? <button type="button" className="link" onClick={() => setMode('giris')}>Giriş yap</button></> : mode === 'giris' ? <>Hesabın yok mu? <button type="button" className="link" onClick={() => setMode('kayit')}>Kayıt ol</button></> : <>Zaten hesabın var mı? <button type="button" className="link" onClick={() => setMode('giris')}>Giriş yap</button></>}
           </p>
         )}
-        <p className="am-note">Önizleme: hesap bilgileri şimdilik bu tarayıcıda saklanır.</p>
       </form>
     </Modal>
   );

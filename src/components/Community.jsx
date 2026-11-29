@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { store } from '../store.js';
 import { dayKey } from '../auth.js';
 import { checkText, rateLimit } from '../security.js';
 import { track } from '../analytics.js';
+import { getFeed, createPost, deletePost, setPinned, createReply, like as likeApi, niceError } from '../api.js';
+import { DEPARTMENTS } from '../content/catalog.js';
 import { Icon, Avatar, LogoMark, timeAgo } from './common.jsx';
 
 const TAGS = ['genel', 'isletimsistemleri', 'c', 'sql', 'devre', 'final'];
@@ -30,17 +32,33 @@ function Rich({ text }) {
   return <>{text.split(/(#[\wçğıöşüÇĞİÖŞÜ]+)/g).map((p, i) => (p.startsWith('#') ? <span key={i} className="hash">{p}</span> : p))}</>;
 }
 
-function Post({ p, user, onLike, onReply, onDelete }) {
+// Sunucudan gelen gönderiyi ekran modeline çevir
+const toPost = (x) => ({
+  id: x.id, kind: x.kind, text: x.text, pinned: x.pinned, at: new Date(x.created_at).getTime(),
+  author: { ...x.author, team: x.author.team && x.kind === 'duyuru', bolum: DEPARTMENTS.find((d) => d.id === x.author.dept_id)?.title },
+  likeCount: x.like_count ?? 0, liked: !!x.liked,
+  replies: (x.replies || []).map((r) => ({ id: r.id, text: r.text, at: new Date(r.created_at).getTime(), author: r.author })),
+});
+
+function Post({ p, user, onLike, onReply, onDelete, onPin }) {
   const [open, setOpen] = useState(false);
   const [txt, setTxt] = useState('');
-  const liked = user && p.likes.includes(user.email);
-  const mine = user && p.author.email === user.email;
+  const [busy, setBusy] = useState(false);
+  const mine = user && p.author.id === user.id;
+  const send = async (e) => {
+    e.preventDefault();
+    if (!txt.trim() || busy) return;
+    setBusy(true);
+    const ok = await onReply(p.id, txt.trim());
+    setBusy(false);
+    if (ok) setTxt('');
+  };
   return (
     <article className={'post' + (p.pinned ? ' pinned' : '')}>
       {p.author.team ? <LogoMark size={42} /> : <Avatar user={p.author} size={42} />}
       <div className="post-body">
         <div className="post-head">
-          <strong>{p.author.name}</strong>
+          <strong>{p.author.team ? 'DersLab Ekibi' : p.author.name}</strong>
           {p.author.team && <span className="tag pro">Ekip</span>}
           <span className="muted">@{p.author.handle} · {timeAgo(p.at)}</span>
           {p.kind && <span className={'kind k-' + p.kind}>{KINDS[p.kind]}</span>}
@@ -50,21 +68,22 @@ function Post({ p, user, onLike, onReply, onDelete }) {
         <p className="post-text"><Rich text={p.text} /></p>
         <div className="post-acts">
           <button className={'pa' + (open ? ' on' : '')} onClick={() => setOpen(!open)}><Icon name="reply" size={17} /> {p.replies.length || ''}<span className="sr">Yanıtla</span></button>
-          <button className={'pa like' + (liked ? ' on' : '')} onClick={() => onLike(p.id)} aria-pressed={!!liked}><Icon name="heart" size={17} /> {p.likes.length || ''}<span className="sr">Beğen</span></button>
-          {mine && <button className="pa" onClick={() => onDelete(p.id)}>Sil</button>}
+          <button className={'pa like' + (p.liked ? ' on' : '')} onClick={() => onLike(p)} aria-pressed={p.liked}><Icon name="heart" size={17} /> {p.likeCount || ''}<span className="sr">Beğen</span></button>
+          {user?.isAdmin && <button className="pa" onClick={() => onPin(p)}>{p.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle'}</button>}
+          {(mine || user?.isAdmin) && <button className="pa" onClick={() => onDelete(p.id)}>Sil</button>}
         </div>
         {(open || p.replies.length > 0) && (
           <div className="replies">
             {p.replies.map((r, i) => (
-              <div key={i} className="reply">
+              <div key={r.id || i} className="reply">
                 <Avatar user={r.author} size={28} />
                 <div><span className="post-head"><strong>{r.author.name}</strong><span className="muted">@{r.author.handle} · {timeAgo(r.at)}</span></span><p><Rich text={r.text} /></p></div>
               </div>
             ))}
             {open && (
-              <form className="reply-form" onSubmit={(e) => { e.preventDefault(); if (txt.trim()) { onReply(p.id, txt.trim()); setTxt(''); } }}>
+              <form className="reply-form" onSubmit={send}>
                 <input value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Yanıtını yaz…" maxLength={280} aria-label="Yanıt" />
-                <button className="btn primary sm" type="submit" disabled={!txt.trim()}>Yanıtla</button>
+                <button className="btn primary sm" type="submit" disabled={!txt.trim() || busy}>Yanıtla</button>
               </form>
             )}
           </div>
@@ -77,7 +96,7 @@ function Post({ p, user, onLike, onReply, onDelete }) {
 function DailyQuestion({ user, markActive }) {
   const idx = Math.floor(new Date(dayKey()).getTime() / 864e5) % QUESTIONS.length;
   const q = QUESTIONS[idx];
-  const key = 'dq_' + user.email;
+  const key = 'dq_' + user.id;
   const [ans, setAns] = useState(() => { const s = store.get(key, null); return s && s.day === dayKey() ? s.choice : null; });
   const pick = (i) => {
     if (ans != null) return;
@@ -99,8 +118,11 @@ function DailyQuestion({ user, markActive }) {
   );
 }
 
-export default function Community({ user, streak, go, requireAuth, markActive }) {
-  const [posts, setPostsS] = useState(() => store.get('posts', null) || SEED());
+export default function Community({ user, streak, go, requireAuth, markActive, notify }) {
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
+  const [sending, setSending] = useState(false);
   const [text, setText] = useState('');
   const [formErr, setFormErr] = useState('');
   const [kind, setKind] = useState('soru');
@@ -108,7 +130,12 @@ export default function Community({ user, streak, go, requireAuth, markActive })
   const [filter, setFilter] = useState('all');
   const [tagFilter, setTagFilter] = useState(null);
 
-  const setPosts = (fn) => setPostsS((p) => { const n = fn(p); store.set('posts', n); return n; });
+  const load = useCallback(async () => {
+    try { setPosts((await getFeed()).map(toPost)); setLoadErr(''); }
+    catch (x) { setLoadErr(niceError(x)); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { if (user) load(); }, [user?.id, load]); // eslint-disable-line
 
   const trending = useMemo(() => {
     const m = {};
@@ -121,7 +148,7 @@ export default function Community({ user, streak, go, requireAuth, markActive })
       <div className="page">
         <header className="page-head"><h1>Topluluk</h1><p className="lead">Sadece kayıtlı öğrencilere açık. Soru sor, not paylaş, günün sorusunu çöz.</p></header>
         <div className="locked-feed">
-          <div className="lf-blur" aria-hidden="true">{SEED().slice(0, 3).map((p) => <Post key={p.id} p={p} user={null} onLike={() => {}} onReply={() => {}} onDelete={() => {}} />)}</div>
+          <div className="lf-blur" aria-hidden="true">{SEED().slice(0, 3).map((p) => <Post key={p.id} p={p} user={null} onLike={() => {}} onReply={() => {}} onDelete={() => {}} onPin={() => {}} />)}</div>
           <div className="lf-cta">
             <div className="lf-box">
             <span className="gate-icon"><Icon name="users" size={26} /></span>
@@ -138,39 +165,52 @@ export default function Community({ user, streak, go, requireAuth, markActive })
     );
   }
 
-  const me = { name: user.name, handle: user.handle, color: user.color, bolum: user.bolum, email: user.email };
-  const share = (e) => {
+  const share = async (e) => {
     e.preventDefault();
     const t = text.trim();
     const bad = checkText(t, { min: 5 });
     if (bad) return setFormErr(bad);
-    if (posts.some((p) => p.author.email === user.email && p.text.startsWith(t) && Date.now() - p.at < 864e5)) return setFormErr('Bu gönderiyi zaten paylaştın.');
-    const rl = rateLimit('post_' + user.email, 5, 10 * 60 * 1000);
+    const rl = rateLimit('post_' + user.id, 5, 10 * 60 * 1000);
     if (!rl.ok) return setFormErr(`Çok hızlı paylaşıyorsun. ${Math.ceil(rl.wait / 60)} dakika sonra tekrar dene.`);
-    setFormErr('');
-    track('post_create', { kind });
-    const withTag = tag !== 'genel' && !t.toLowerCase().includes('#' + tag) ? `${t} #${tag}` : t;
-    setPosts((p) => [{ id: 'p' + Date.now(), author: me, kind, text: withTag, at: Date.now(), likes: [], replies: [] }, ...p]);
-    setText('');
+    const withTag = tag !== 'genel' && !t.toLowerCase().includes('#' + tag) && t.length + tag.length < 278 ? `${t} #${tag}` : t;
+    setSending(true); setFormErr('');
+    try {
+      await createPost(withTag, kind, kind === 'duyuru');
+      track('post_create', { kind });
+      setText('');
+      await load();
+    } catch (x) { setFormErr(niceError(x)); }
+    finally { setSending(false); }
   };
-  const like = (id) => setPosts((p) => p.map((x) => (x.id === id ? { ...x, likes: x.likes.includes(user.email) ? x.likes.filter((e) => e !== user.email) : [...x.likes, user.email] } : x)));
-  const reply = (id, t) => {
-    if (checkText(t, { min: 2 })) return;
-    if (!rateLimit('reply_' + user.email, 10, 10 * 60 * 1000).ok) return;
-    setPosts((p) => p.map((x) => (x.id === id ? { ...x, replies: [...x.replies, { author: me, text: t, at: Date.now() }] } : x)));
+  const like = async (p) => {
+    const on = !p.liked;
+    setPosts((all) => all.map((x) => (x.id === p.id ? { ...x, liked: on, likeCount: x.likeCount + (on ? 1 : -1) } : x)));
+    try { await likeApi(p.id, on, user.id); } catch { load(); }
   };
-  const del = (id) => setPosts((p) => p.filter((x) => x.id !== id));
+  const reply = async (id, t) => {
+    const bad = checkText(t, { min: 2 });
+    if (bad) { alertMsg(bad); return false; }
+    try { await createReply(id, t); await load(); return true; } catch (x) { alertMsg(niceError(x)); return false; }
+  };
+  const del = async (id) => {
+    if (!window.confirm('Bu gönderi silinsin mi?')) return;
+    try { await deletePost(id); setPosts((all) => all.filter((x) => x.id !== id)); } catch (x) { alertMsg(niceError(x)); }
+  };
+  const pin = async (p) => {
+    try { await setPinned(p.id, !p.pinned); await load(); } catch (x) { alertMsg(niceError(x)); }
+  };
+  const alertMsg = (m) => notify ? notify(m) : setFormErr(m);
 
   let list = [...posts].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.at - a.at);
   if (filter === 'soru') list = list.filter((p) => p.kind === 'soru');
   if (filter === 'bolum') list = list.filter((p) => p.author.bolum && p.author.bolum === user.bolum);
-  if (filter === 'mine') list = list.filter((p) => p.author.email === user.email);
+  if (filter === 'mine') list = list.filter((p) => p.author.id === user.id);
   if (tagFilter) list = list.filter((p) => p.text.toLowerCase().includes(tagFilter));
 
   return (
     <div className="page community">
       <header className="page-head row-head">
-        <div><h1>Topluluk</h1><p className="lead">Kayıtlı öğrencilere özel akış. Deneme sürümü: gönderiler şimdilik bu tarayıcıda saklanır.</p></div>
+        <div><h1>Topluluk</h1><p className="lead">Kayıtlı öğrencilere özel akış. Soru sor, not paylaş, birbirinize yardım edin.</p></div>
       </header>
       <div className="comm-grid">
         <div className="feed">
@@ -180,13 +220,13 @@ export default function Community({ user, streak, go, requireAuth, markActive })
               <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Neye takıldın? Bir soru sor ya da not paylaş…" maxLength={280} rows={3} aria-label="Gönderi" />
               <div className="cmp-bar">
                 <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Gönderi türü">
-                  {Object.entries(KINDS).filter(([k]) => k !== 'duyuru').map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {Object.entries(KINDS).filter(([k]) => k !== 'duyuru' || user.isAdmin).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
                 <select value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Etiket">
                   {TAGS.map((t) => <option key={t} value={t}>#{t}</option>)}
                 </select>
                 <span className={'count' + (text.length > 260 ? ' warn' : '')}>{280 - text.length}</span>
-                <button className="btn primary sm" type="submit" disabled={!text.trim()}><Icon name="send" size={15} /> Paylaş</button>
+                <button className="btn primary sm" type="submit" disabled={!text.trim() || sending}><Icon name="send" size={15} /> {sending ? 'Gönderiliyor…' : 'Paylaş'}</button>
               </div>
               {formErr && <p className="form-err" role="alert">{formErr}</p>}
             </div>
@@ -196,8 +236,10 @@ export default function Community({ user, streak, go, requireAuth, markActive })
             {tagFilter && <button className="on" onClick={() => setTagFilter(null)}>{tagFilter} ✕</button>}
           </div>
           <div className="posts">
-            {list.map((p) => <Post key={p.id} p={p} user={user} onLike={like} onReply={reply} onDelete={del} />)}
-            {!list.length && <p className="empty">Burada henüz gönderi yok. İlk soruyu sen sor.</p>}
+            {loading && <p className="muted"><span className="spinner" /> Akış yükleniyor…</p>}
+            {loadErr && <div className="empty">{loadErr} <button className="link" onClick={load}>Tekrar dene</button></div>}
+            {list.map((p) => <Post key={p.id} p={p} user={user} onLike={like} onReply={reply} onDelete={del} onPin={pin} />)}
+            {!loading && !loadErr && !list.length && <p className="empty">Burada henüz gönderi yok. İlk soruyu sen sor.</p>}
           </div>
         </div>
         <aside className="rail">

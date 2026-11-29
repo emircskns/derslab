@@ -1,6 +1,6 @@
 // Sayfa adları (uygulama içi) <-> gerçek URL yolları
 // '' → /, 'bolum-bp' → /bolum/bp, 'ders-os' → /ders/os, 'konu-os-2' → /ders/os/2, diğerleri → /ad
-export const STATIC_PAGES = ['bolumler', 'derslerim', 'paketler', 'topluluk', 'ozellikler', 'hakkinda', 'sss', 'profil', 'giris', 'kayit', 'gizlilik', 'kullanim-kosullari', 'cerez-politikasi', 'admin'];
+export const STATIC_PAGES = ['bolumler', 'derslerim', 'paketler', 'topluluk', 'ozellikler', 'hakkinda', 'sss', 'profil', 'giris', 'kayit', 'gizlilik', 'kullanim-kosullari', 'cerez-politikasi', 'admin', 'sifre-yenile'];
 
 export function nameToPath(name) {
   if (!name) return '/';
@@ -50,5 +50,6 @@ export const META = {
   derslerim: ['Derslerim · DersLab', ''],
   profil: ['Profilim · DersLab', ''],
   admin: ['Yönetim Paneli · DersLab', ''],
+  'sifre-yenile': ['Şifre yenile · DersLab', ''],
   404: ['Sayfa bulunamadı · DersLab', ''],
 };

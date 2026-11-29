@@ -1,7 +1,7 @@
 import { BRAND, SOCIAL } from '../config.js';
 import { LogoMark, Wordmark, SocialLinks } from './common.jsx';
 
-export default function Footer({ demo, setDemo, openCookies, socials }) {
+export default function Footer({ demo, setDemo, openCookies, socials, isAdmin }) {
   return (
     <footer className="foot">
       <div className="foot-top">
@@ -18,8 +18,8 @@ export default function Footer({ demo, setDemo, openCookies, socials }) {
         </div>
       </div>
       <div className="foot-bot">
-        <span>© 2026 {BRAND.name}. Önizleme sürümü.</span>
-        <label className="switch"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Ekip önizlemesi</label>
+        <span>© 2026 {BRAND.name}. Tüm hakları saklıdır.</span>
+        {isAdmin && <label className="switch"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Ekip önizlemesi</label>}
       </div>
     </footer>
   );

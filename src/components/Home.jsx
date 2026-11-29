@@ -16,29 +16,36 @@ const FEATURES = [
   { icon: 'chat', color: '#14B8A6', title: 'Topluluk', text: 'Takıldığın yeri sor, diğer öğrencilerle birlikte çalış.' },
 ];
 
+// Ana sayfa görseli: genel ders/sınav temalı (deneme sınavı kâğıdı, not kartı, geri sayım, ders etiketleri)
+const SUBJECTS = [['Anatomi', '#F43F5E'], ['Muhasebe', '#14B8A6'], ['Matematik', '#3B6CF6'], ['Hukuk', '#8B5CF6'], ['Fizik', '#F59E0B'], ['Programlama', '#06B6D4']];
+const OPTS = ['Mitokondri', 'Ribozom', 'Golgi cisimciği', 'Lizozom'];
+
 function HeroVisual() {
   return (
-    <div className="hero-vis" aria-hidden="true">
-      <div className="hv-window">
-        <div className="hv-bar"><i /><i /><i /><span>derslab.tech</span></div>
-        <div className="hv-body">
-          <div className="hv-text">
-            <span className="hv-chip">Konu 2</span>
-            <b className="sk w80" /><b className="sk w95" /><b className="sk w70" /><b className="sk w90" />
-            <div className="hv-task"><span><Icon name="check" size={14} stroke={3} /></span><b className="sk w60" /></div>
-            <div className="hv-task todo"><span>2</span><b className="sk w70" /></div>
-          </div>
-          <div className="hv-term">
-            <p><em>$</em> mkdir odevler</p>
-            <p><em>$</em> cd odevler</p>
-            <p><em>$</em> ls -l</p>
-            <p className="dim">toplam 0</p>
-            <p><em>$</em> <span className="caret" /></p>
-          </div>
-        </div>
+    <div className="hero-vis exam-vis" aria-hidden="true">
+      <div className="ev-back">
+        <span className="ev-tab">Konu özeti</span>
+        <b className="sk w80" /><b className="sk w95" /><b className="sk w60" />
+        <b className="sk w90" /><b className="sk w70" />
       </div>
-      <div className="float f1"><span className="fi ok"><Icon name="check" size={16} stroke={3} /></span><div><strong>Görev tamamlandı</strong><small>Dizin oluşturma</small></div></div>
-      <div className="float f2"><span className="fi warm"><Icon name="flame" size={16} /></span><div><strong>5 günlük seri</strong><small>Böyle devam</small></div></div>
+      <div className="ev-paper">
+        <div className="ev-head">
+          <span className="ev-subj"><Icon name="book" size={14} /> Biyoloji · Vize denemesi</span>
+          <span className="ev-timer"><Icon name="clock" size={14} /> 12:45</span>
+        </div>
+        <div className="ev-progress"><i /></div>
+        <p className="ev-qn">Soru 3 / 10</p>
+        <p className="ev-q">Hücrede enerji (ATP) üretiminden sorumlu organel hangisidir?</p>
+        <ol className="ev-opts">
+          {OPTS.map((o, i) => (
+            <li key={o} className={'ev-opt o' + i}><span className="ev-l">{'ABCD'[i]}</span>{o}<span className="ev-ok"><Icon name="check" size={13} stroke={3} /></span></li>
+          ))}
+        </ol>
+        <div className="ev-foot"><span className="ev-dots"><i className="d1" /><i className="d1" /><i className="d2" /><i /><i /></span><span className="ev-next">Sonraki <Icon name="arrow" size={14} /></span></div>
+      </div>
+      <div className="float f1"><span className="fi ok"><b>AA</b></span><div><strong>Final notu: 92</strong><small>Geçen döneme göre +18</small></div></div>
+      <div className="float f2"><span className="fi warm"><Icon name="calendar" size={16} /></span><div><strong>Vizeye 12 gün</strong><small>Plan hazır, 4 konu kaldı</small></div></div>
+      <div className="ev-chips">{SUBJECTS.map(([t, c], i) => <span key={t} style={{ '--c': c, animationDelay: `${-i * 0.9}s` }}>{t}</span>)}</div>
     </div>
   );
 }

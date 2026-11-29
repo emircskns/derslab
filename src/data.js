@@ -1,77 +1,11 @@
-// Veri erişim katmanı. Şu an tarayıcı deposunu kullanıyor; Supabase bağlanınca bu dosyadaki
-// fonksiyonların içi değişecek, arayüz bileşenleri aynı kalacak.
+// Site içeriği ve ayarları: Supabase'teki site_config tablosundan gelir.
+// Hızlı açılış için son bilinen hali tarayıcıda önbelleğe alınır, sonra sunucudan tazelenir.
 import { store } from './store.js';
-import { COUPONS as BASE_COUPONS, PLANS } from './config.js';
 import { COURSES, DEPARTMENTS } from './content/catalog.js';
+import { fetchSiteConfig, saveSiteConfig } from './api.js';
 
-// ---------- kullanıcılar ----------
-export const listUsers = () => Object.values(store.get('accounts', {})).map(({ pass, ...u }) => u).sort((a, b) => b.createdAt - a.createdAt);
-
-export function updateAccount(email, patch) {
-  const all = store.get('accounts', {});
-  if (!all[email]) return null;
-  all[email] = { ...all[email], ...patch };
-  store.set('accounts', all);
-  const cur = store.get('user', null);
-  if (cur && cur.email === email) { const { pass, ...u } = all[email]; store.set('user', u); }
-  return all[email];
-}
-
-export function deleteAccount(email) {
-  const all = store.get('accounts', {});
-  delete all[email];
-  store.set('accounts', all);
-  store.set('progress_' + email, {});
-  store.set('act_' + email, { days: [], best: 0 });
-  const cur = store.get('user', null);
-  if (cur && cur.email === email) store.set('user', null);
-}
-
-export function grantPlan(email, planId, days) {
-  const p = PLANS.find((x) => x.id === planId) || { id: 'admin', name: 'Hediye' };
-  return updateAccount(email, { plan: { id: p.id, name: p.name, until: Date.now() + days * 864e5, by: 'admin' } });
-}
-
-export const userProgress = (email) => store.get('progress_' + email, {});
-export const userActivity = (email) => store.get('act_' + email, { days: [], best: 0 });
-
-// ---------- kuponlar ----------
-export function listCoupons() {
-  const custom = store.get('coupons', {});
-  const base = Object.fromEntries(Object.entries(BASE_COUPONS).map(([code, c]) => [code, { code, ...c, active: true, uses: 0, maxUses: 0, expires: null, builtIn: true }]));
-  const usage = store.get('coupon_uses', {});
-  const merged = { ...base, ...custom };
-  return Object.values(merged).map((c) => ({ ...c, uses: usage[c.code] || 0 })).sort((a, b) => a.code.localeCompare(b.code));
-}
-
-export function saveCoupon(c) {
-  const all = store.get('coupons', {});
-  all[c.code] = { ...c, builtIn: false };
-  store.set('coupons', all);
-}
-
-export function deleteCoupon(code) {
-  const all = store.get('coupons', {});
-  if (all[code]) { delete all[code]; store.set('coupons', all); return; }
-  // yerleşik kupon: devre dışı olarak işaretle
-  all[code] = { ...BASE_COUPONS[code], code, active: false, deleted: true };
-  store.set('coupons', all);
-}
-
-// Sepette kullanılabilir kupon (aktif, süresi dolmamış, kullanım sınırı aşılmamış)
-export function findCoupon(code) {
-  const c = listCoupons().find((x) => x.code === (code || '').trim().toUpperCase());
-  if (!c || !c.active || c.deleted) return { error: 'Bu kod geçerli değil.' };
-  if (c.expires && c.expires < Date.now()) return { error: 'Bu kodun süresi dolmuş.' };
-  if (c.maxUses && c.uses >= c.maxUses) return { error: 'Bu kodun kullanım hakkı dolmuş.' };
-  return { coupon: c };
-}
-
-export function useCoupon(code) {
-  const u = store.get('coupon_uses', {});
-  u[code] = (u[code] || 0) + 1;
-  store.set('coupon_uses', u);
-}
+const DEFAULT_SETTINGS = { announcement: '', announcementOn: false, socials: {} };
+const cache = () => store.get('site_cache', { settings: DEFAULT_SETTINGS, content: { depts: {}, courses: {} } });
 
 // ---------- içerik (bölüm/ders/konu düzenlemeleri) ----------
 const ORIGINAL = {
@@ -80,14 +14,19 @@ const ORIGINAL = {
 };
 export const originalContent = () => ORIGINAL;
 
-export const getOverrides = () => store.get('content', { depts: {}, courses: {} });
+export const getOverrides = () => {
+  const c = cache().content || {};
+  return { depts: c.depts || {}, courses: c.courses || {} };
+};
 
-export function saveOverrides(o) {
-  store.set('content', o);
+export async function saveOverrides(o) {
+  await saveSiteConfig('content', o);
+  store.set('site_cache', { ...cache(), content: o });
   applyOverrides();
+  window.dispatchEvent(new Event('contentchange'));
 }
 
-// Kayıtlı düzenlemeleri katalog nesnelerine uygula (başlangıçta ve her kayıtta)
+// Kayıtlı düzenlemeleri katalog nesnelerine uygula (başlangıçta ve her güncellemede)
 export function applyOverrides() {
   const o = getOverrides();
   for (const d of DEPARTMENTS) {
@@ -120,21 +59,36 @@ export function applyOverrides() {
   }
 }
 
-// ---------- topluluk ----------
-export const listPosts = () => store.get('posts', []);
-export const savePosts = (p) => store.set('posts', p);
-
 // ---------- site ayarları ----------
-export const getSettings = () => store.get('settings', { announcement: '', announcementOn: false, socials: {} });
-export const saveSettings = (s) => { store.set('settings', s); window.dispatchEvent(new Event('settingschange')); };
-
-// ---------- yedek ----------
-const KEYS = ['accounts', 'coupons', 'coupon_uses', 'content', 'posts', 'settings', 'events'];
-export function exportAll() {
-  return JSON.stringify(Object.fromEntries(KEYS.map((k) => [k, store.get(k, null)])), null, 2);
+export const getSettings = () => ({ ...DEFAULT_SETTINGS, ...(cache().settings || {}) });
+export async function saveSettings(s) {
+  await saveSiteConfig('settings', s);
+  store.set('site_cache', { ...cache(), settings: s });
+  window.dispatchEvent(new Event('settingschange'));
 }
-export function importAll(json) {
+
+// Sunucudan en güncel ayar ve içeriği çek
+export async function refreshSiteConfig() {
+  try {
+    const cfg = await fetchSiteConfig();
+    if (!cfg) return;
+    const next = { settings: { ...DEFAULT_SETTINGS, ...(cfg.settings || {}) }, content: cfg.content || { depts: {}, courses: {} } };
+    const before = JSON.stringify(cache());
+    store.set('site_cache', next);
+    if (JSON.stringify(next) !== before) {
+      applyOverrides();
+      window.dispatchEvent(new Event('settingschange'));
+      window.dispatchEvent(new Event('contentchange'));
+    }
+  } catch { /* sunucuya ulaşılamazsa önbellekteki hal kullanılır */ }
+}
+
+// ---------- yedek (admin) ----------
+export function exportContent() {
+  return JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), ...cache() }, null, 2);
+}
+export async function importContent(json) {
   const data = JSON.parse(json);
-  for (const k of KEYS) if (k in data && data[k] != null) store.set(k, data[k]);
-  applyOverrides();
+  if (data.content) await saveOverrides(data.content);
+  if (data.settings) await saveSettings(data.settings);
 }

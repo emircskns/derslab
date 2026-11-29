@@ -27,7 +27,7 @@ function page(path, title, desc, { noindex = false } = {}) {
 const PUBLIC = ['bolumler', 'ozellikler', 'paketler', 'hakkinda', 'sss', 'topluluk', 'gizlilik', 'kullanim-kosullari', 'cerez-politikasi'];
 const DEPTS = { bp: 'Bilgisayar Programcılığı', elk: 'Elektrik' };
 const COURSES = { os: 'İşletim Sistemleri', c: 'Programlama Temelleri (C)', sql: 'Veritabanı Yönetimi (SQL)', devre: 'Doğru Akım Devreleri' };
-const PRIVATE = ['derslerim', 'profil', 'admin', 'giris', 'kayit'];
+const PRIVATE = ['derslerim', 'profil', 'admin', 'giris', 'kayit', 'sifre-yenile'];
 
 const write = (path, html) => {
   const dir = new URL('.' + path + '/', dist);

@@ -23,12 +23,7 @@ export const PLANS = [
   { id: 'yearly', name: 'Yıllık', price: 1799, months: 12, per: '/ 12 ay', note: 'Güz + bahar + yaz okulu. Ayda yaklaşık 150 TL.' },
 ];
 
-// Kupon kodları: 'percent' (yüzde) veya 'fixed' (belirli paket için sabit fiyat)
-export const COUPONS = {
-  LANSMAN: { type: 'fixed', plan: 'semester', value: 799, label: 'Lansman: dönemlik paket 799 TL' },
-  TIKTOK10: { type: 'percent', value: 10, label: 'TikTok kodu: %10 indirim' },
-  FINAL20: { type: 'percent', value: 20, label: 'Final haftası: %20 indirim' },
-};
+// Kupon kodları veritabanında (coupons tablosu) tutulur ve admin panelinden yönetilir.
 
 // Erişim: her derste ilk N konu, kayıtlı kullanıcıya ücretsiz. Sonrası premium.
 export const FREE_LESSONS = 1;
@@ -53,9 +48,12 @@ export const ANALYTICS = {
   ga4Id: import.meta.env.VITE_GA4_ID || '',
 };
 
-// Supabase (bağlanınca): sadece URL ve "anon public" anahtar ön yüzde kullanılabilir.
-// service_role anahtarı ve veritabanı şifresi ASLA ön yüze veya repoya konmaz.
-export const SUPABASE = {
-  url: import.meta.env.VITE_SUPABASE_URL || '',
-  anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
+// Supabase: URL ve "publishable" anahtar herkese açık bilgilerdir, ön yüzde bulunmaları normaldir
+// (güvenliği veritabanındaki RLS kuralları sağlar). service_role / secret anahtar ve veritabanı şifresi
+// ASLA ön yüze veya repoya konmaz. Ortam değişkeniyle değiştirilebilir; 'off' yazılırsa bağlantı kapanır.
+const envUrl = import.meta.env.VITE_SUPABASE_URL;
+const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+export const SUPABASE = envUrl === 'off' ? { url: '', anonKey: '' } : {
+  url: envUrl || 'https://snunskyjtlwardtxwuqh.supabase.co',
+  anonKey: envKey || 'sb_publishable_n8fCUtzfSzMzFnBWAqUE0A_TZ3hjfdF',
 };

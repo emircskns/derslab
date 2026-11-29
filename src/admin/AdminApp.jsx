@@ -1,29 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ADMIN } from './credentials.js';
+import { useCallback, useEffect, useState } from 'react';
 import { PLANS, SOCIAL, tl } from '../config.js';
 import { COURSES, DEPARTMENTS } from '../content/catalog.js';
 import * as db from '../data.js';
+import * as api from '../api.js';
 import { getEvents } from '../analytics.js';
 import { lockState, registerFail, clearFails, formTimer, isBot, validators } from '../security.js';
 import { Icon, IconTile, Avatar, Modal, LogoMark, Wordmark } from '../components/common.jsx';
 import { Markdown } from '../components/Markdown.jsx';
 
-const SESSION = 'dl_admin_session';
 const DAY = 864e5;
 
-async function verify(user, pass) {
-  if (user.trim() !== ADMIN.user) return false;
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: Uint8Array.from(ADMIN.salt.match(/../g).map((h) => parseInt(h, 16))), iterations: ADMIN.iterations, hash: 'SHA-256' }, key, 256);
-  const hex = [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return hex === ADMIN.hash;
-}
-
-const hasSession = () => { try { const s = JSON.parse(sessionStorage.getItem(SESSION) || 'null'); return !!s && s.until > Date.now(); } catch { return false; } };
-const startSession = () => { try { sessionStorage.setItem(SESSION, JSON.stringify({ until: Date.now() + 2 * 3600e3 })); } catch { /* yok */ } };
-const endSession = () => { try { sessionStorage.removeItem(SESSION); } catch { /* yok */ } };
-
 const fmtDate = (t) => (t ? new Date(t).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+const fmtTime = (t) => (t ? new Date(t).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const download = (name, text, type = 'application/json') => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -32,32 +20,52 @@ const download = (name, text, type = 'application/json') => {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
 
-function Login({ onOk }) {
-  const [f, setF] = useState({ user: '', pass: '', hp: '' });
-  const [err, setErr] = useState('');
+// Sunucudan veri yükleme yardımcı kancası
+function useLoad(fn, deps = []) {
+  const [state, setState] = useState({ data: null, err: '', loading: true });
+  const reload = useCallback(async () => {
+    setState((s) => ({ ...s, loading: true }));
+    try { setState({ data: await fn(), err: '', loading: false }); }
+    catch (e) { setState({ data: null, err: api.niceError(e), loading: false }); }
+  }, deps); // eslint-disable-line
+  useEffect(() => { reload(); }, [reload]);
+  return { ...state, reload };
+}
+
+function Loader({ s, children }) {
+  if (s.loading && !s.data) return <p className="muted"><span className="spinner" /> Yükleniyor…</p>;
+  if (s.err) return <div className="card adm-panel"><p className="form-err">{s.err}</p><button className="btn soft sm" onClick={s.reload}>Tekrar dene</button></div>;
+  return children(s.data);
+}
+
+// Admin girişi: normal DersLab hesabıyla yapılır; yetki veritabanında (profiles.is_admin) kontrol edilir
+function Login({ onOk, denied }) {
+  const [f, setF] = useState({ email: '', pass: '', hp: '' });
+  const [err, setErr] = useState(denied ? 'Bu hesabın yönetim yetkisi yok.' : '');
   const [busy, setBusy] = useState(false);
   const [timer] = useState(() => formTimer());
   const submit = async (e) => {
     e.preventDefault();
     const l = lockState('admin');
-    if (l.locked) return setErr(`Çok fazla hatalı deneme. ${l.wait} saniye sonra tekrar dene.`);
+    if (l.locked) return setErr(`Çok fazla hatalı deneme. ${Math.ceil(l.wait / 60)} dakika sonra tekrar dene.`);
     if (isBot(f.hp) || timer.tooFast(800)) return setErr('İstek doğrulanamadı.');
-    if (!f.user || !f.pass) return setErr('Kullanıcı adı ve şifre gerekli.');
+    if (validators.email(f.email) || !f.pass) return setErr('E-posta ve şifre gerekli.');
     setBusy(true);
-    const ok = await verify(f.user, f.pass).catch(() => false);
-    setBusy(false);
-    if (!ok) { registerFail('admin', 5, 5 * 60e3); return setErr('Kullanıcı adı veya şifre hatalı.'); }
-    clearFails('admin');
-    startSession();
-    onOk();
+    try {
+      const u = await api.signIn(f.email, f.pass);
+      if (!u?.isAdmin) { registerFail('admin', 5, 5 * 60e3); setErr('Bu hesabın yönetim yetkisi yok.'); return; }
+      clearFails('admin');
+      onOk(u);
+    } catch (x) { registerFail('admin', 5, 5 * 60e3); setErr(x.message); }
+    finally { setBusy(false); }
   };
   return (
     <div className="adm-login">
       <form className="card adm-login-card" onSubmit={submit} noValidate>
         <div className="brand"><LogoMark size={40} /><Wordmark size={22} /></div>
         <h1>Yönetim paneli</h1>
-        <p className="muted">Bu alan sadece DersLab ekibi içindir.</p>
-        <label>Kullanıcı adı<input value={f.user} onChange={(e) => setF({ ...f, user: e.target.value })} autoComplete="username" autoCapitalize="off" /></label>
+        <p className="muted">Yönetici yetkisi verilmiş DersLab hesabınla giriş yap.</p>
+        <label>E-posta<input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="username" autoCapitalize="off" /></label>
         <label>Şifre<input type="password" value={f.pass} onChange={(e) => setF({ ...f, pass: e.target.value })} autoComplete="current-password" /></label>
         <input className="hp" tabIndex={-1} autoComplete="off" value={f.hp} onChange={(e) => setF({ ...f, hp: e.target.value })} aria-hidden="true" />
         {err && <p className="form-err" role="alert">{err}</p>}
@@ -71,6 +79,7 @@ function Login({ onOk }) {
 const SECTIONS = [
   { id: 'genel', label: 'Genel bakış', icon: 'grid' },
   { id: 'kullanicilar', label: 'Kullanıcılar', icon: 'users' },
+  { id: 'siparisler', label: 'Siparişler', icon: 'star' },
   { id: 'kuponlar', label: 'Kupon kodları', icon: 'tag' },
   { id: 'bolumler', label: 'Bölümler', icon: 'layers' },
   { id: 'icerik', label: 'Dersler ve içerik', icon: 'book' },
@@ -79,52 +88,52 @@ const SECTIONS = [
 ];
 
 // ---------------- Genel bakış ----------------
+const mapUser = (r) => ({ ...api.toUser(r, r.email), tasks: Number(r.task_count) || 0, days: Number(r.best_days) || 0, lastSeen: r.last_sign_in_at, confirmed: r.email_confirmed });
+
 function Overview({ go }) {
-  const users = db.listUsers();
+  const st = useLoad(() => Promise.all([api.admin.stats(), api.admin.users()]));
   const now = Date.now();
-  const premium = users.filter((u) => u.plan && u.plan.until > now).length;
-  const week = users.filter((u) => now - u.createdAt < 7 * DAY).length;
-  const posts = db.listPosts().filter((p) => !p.sample).length;
-  const tasks = users.reduce((s, u) => s + Object.values(db.userProgress(u.email)).reduce((a, b) => a + b.length, 0), 0);
-  const ev = getEvents();
-  const views = ev.filter((e) => e.n === 'page_view' && now - e.t < 7 * DAY).length;
-  const days = Array.from({ length: 14 }, (_, i) => {
-    const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (13 - i));
-    const end = start.getTime() + DAY;
-    return { d: start, n: users.filter((u) => u.createdAt >= start.getTime() && u.createdAt < end).length };
-  });
-  const max = Math.max(1, ...days.map((x) => x.n));
-  const byDept = DEPARTMENTS.map((d) => ({ d, n: users.filter((u) => u.deptId === d.id).length })).filter((x) => x.n);
+  const views = getEvents().filter((e) => e.n === 'page_view' && now - e.t < 7 * DAY).length;
   return (
-    <>
-      <div className="adm-stats">
-        <div className="card stat"><IconTile icon="users" color="#3B6CF6" size={44} /><div><b>{users.length}</b><span>toplam kullanıcı</span></div></div>
-        <div className="card stat"><IconTile icon="star" color="#8B5CF6" size={44} /><div><b>{premium}</b><span>aktif premium</span></div></div>
-        <div className="card stat"><IconTile icon="rocket" color="#14B8A6" size={44} /><div><b>{week}</b><span>son 7 gün kayıt</span></div></div>
-        <div className="card stat"><IconTile icon="check" color="#16A34A" size={44} /><div><b>{tasks}</b><span>tamamlanan görev</span></div></div>
-        <div className="card stat"><IconTile icon="chat" color="#F59E0B" size={44} /><div><b>{posts}</b><span>topluluk gönderisi</span></div></div>
-        <div className="card stat"><IconTile icon="chart" color="#F43F5E" size={44} /><div><b>{views}</b><span>sayfa görüntüleme (7 gün)</span></div></div>
-      </div>
-      <div className="adm-grid2">
-        <section className="card adm-panel">
-          <h2>Son 14 gün kayıtlar</h2>
-          <div className="mini-chart" role="img" aria-label="Son 14 günlük kayıt sayıları">
-            {days.map((x) => <div key={x.d.getTime()} className="mc-col" title={`${x.d.toLocaleDateString('tr-TR')}: ${x.n}`}><i style={{ height: `${(x.n / max) * 100}%` }} /><span>{x.d.getDate()}</span></div>)}
+    <Loader s={st}>{([s, rows]) => {
+      const users = rows.map(mapUser);
+      const days = s.daily.map((x) => ({ d: new Date(x.day + 'T00:00:00'), n: x.n }));
+      const max = Math.max(1, ...days.map((x) => x.n));
+      const byDept = DEPARTMENTS.map((d) => ({ d, n: s.by_dept[d.id] || 0 })).filter((x) => x.n);
+      return (
+        <>
+          {s.pending_orders > 0 && <button className="adm-warn link-warn" onClick={() => go('siparisler')}><Icon name="info" size={18} /> Onay bekleyen {s.pending_orders} sipariş var. İncele →</button>}
+          <div className="adm-stats">
+            <div className="card stat"><IconTile icon="users" color="#3B6CF6" size={44} /><div><b>{s.users}</b><span>toplam kullanıcı</span></div></div>
+            <div className="card stat"><IconTile icon="star" color="#8B5CF6" size={44} /><div><b>{s.premium}</b><span>aktif premium</span></div></div>
+            <div className="card stat"><IconTile icon="rocket" color="#14B8A6" size={44} /><div><b>{s.week}</b><span>son 7 gün kayıt</span></div></div>
+            <div className="card stat"><IconTile icon="check" color="#16A34A" size={44} /><div><b>{s.tasks}</b><span>tamamlanan görev</span></div></div>
+            <div className="card stat"><IconTile icon="chat" color="#F59E0B" size={44} /><div><b>{s.posts}</b><span>topluluk gönderisi</span></div></div>
+            <div className="card stat"><IconTile icon="chart" color="#F43F5E" size={44} /><div><b>{tl(s.revenue)}</b><span>onaylı sipariş tutarı</span></div></div>
           </div>
-        </section>
-        <section className="card adm-panel">
-          <h2>Bölümlere göre</h2>
-          {!byDept.length && <p className="muted">Henüz kayıt yok.</p>}
-          {byDept.map(({ d, n }) => (
-            <div key={d.id} className="hbar"><span>{d.title}</span><div className="bar"><i style={{ width: `${(n / users.length) * 100}%`, background: d.color }} /></div><b>{n}</b></div>
-          ))}
-        </section>
-      </div>
-      <section className="card adm-panel">
-        <div className="adm-ph"><h2>Son kayıt olanlar</h2><button className="btn soft sm" onClick={() => go('kullanicilar')}>Tümü</button></div>
-        <UserTable users={users.slice(0, 5)} compact />
-      </section>
-    </>
+          <div className="adm-grid2">
+            <section className="card adm-panel">
+              <h2>Son 14 gün kayıtlar</h2>
+              <div className="mini-chart" role="img" aria-label="Son 14 günlük kayıt sayıları">
+                {days.map((x) => <div key={x.d.getTime()} className="mc-col" title={`${x.d.toLocaleDateString('tr-TR')}: ${x.n}`}><i style={{ height: `${(x.n / max) * 100}%` }} /><span>{x.d.getDate()}</span></div>)}
+              </div>
+            </section>
+            <section className="card adm-panel">
+              <h2>Bölümlere göre</h2>
+              {!byDept.length && <p className="muted">Henüz kayıt yok.</p>}
+              {byDept.map(({ d, n }) => (
+                <div key={d.id} className="hbar"><span>{d.title}</span><div className="bar"><i style={{ width: `${(n / Math.max(1, s.users)) * 100}%`, background: d.color }} /></div><b>{n}</b></div>
+              ))}
+              <p className="muted sm">Bu tarayıcıdaki sayfa görüntüleme (7 gün): {views}. Tüm ziyaretçi istatistikleri için Google Analytics kullan.</p>
+            </section>
+          </div>
+          <section className="card adm-panel">
+            <div className="adm-ph"><h2>Son kayıt olanlar</h2><button className="btn soft sm" onClick={() => go('kullanicilar')}>Tümü</button></div>
+            <UserTable users={users.slice(0, 5)} compact />
+          </section>
+        </>
+      );
+    }}</Loader>
   );
 }
 
@@ -138,15 +147,14 @@ function UserTable({ users, onManage, compact }) {
         <tbody>
           {users.map((u) => {
             const prem = u.plan && u.plan.until > Date.now();
-            const tasks = Object.values(db.userProgress(u.email)).reduce((a, b) => a + b.length, 0);
             return (
-              <tr key={u.email} className={u.banned ? 'banned' : ''}>
-                <td><div className="ucell"><Avatar user={u} size={32} /><div><strong>{u.name}</strong><small>{u.email}</small></div></div></td>
+              <tr key={u.id} className={u.banned ? 'banned' : ''}>
+                <td><div className="ucell"><Avatar user={u} size={32} /><div><strong>{u.name}{u.isAdmin && <span className="tag pro sm-tag">Admin</span>}</strong><small>{u.email}{u.confirmed === false ? ' · doğrulanmadı' : ''}</small></div></div></td>
                 <td>{u.bolum || '—'}</td>
                 {!compact && <td>{u.sinif ? (u.sinif === 'hazirlik' ? 'Hazırlık' : u.sinif + '. sınıf') : '—'}</td>}
                 <td>{u.banned ? <span className="tag bad">Engelli</span> : prem ? <span className="tag pro">{u.plan.name}</span> : <span className="tag">Ücretsiz</span>}</td>
                 <td>{fmtDate(u.createdAt)}</td>
-                {!compact && <td className="num">{tasks}</td>}
+                {!compact && <td className="num">{u.tasks}</td>}
                 {onManage && <td><button className="btn soft sm" onClick={() => onManage(u)}>Yönet</button></td>}
               </tr>
             );
@@ -157,25 +165,28 @@ function UserTable({ users, onManage, compact }) {
   );
 }
 
-function Users({ notify }) {
+function Users({ notify, me }) {
   const [q, setQ] = useState('');
   const [f, setF] = useState('all');
   const [sel, setSel] = useState(null);
-  const [v, setV] = useState(0);
   const [grant, setGrant] = useState({ plan: 'semester', days: 120 });
   const [confirmDel, setConfirmDel] = useState(false);
-  const refresh = () => setV((x) => x + 1);
-  const users = useMemo(() => db.listUsers(), [v]);
+  const [busy, setBusy] = useState(false);
+  const st = useLoad(() => api.admin.users().then((r) => r.map(mapUser)));
+  const users = st.data || [];
   const now = Date.now();
   const list = users.filter((u) => {
-    const s = (u.name + u.email + (u.bolum || '')).toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'));
+    const s = (u.name + u.email + (u.bolum || '') + u.handle).toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'));
     const prem = u.plan && u.plan.until > now;
     return s && (f === 'all' || (f === 'premium' && prem) || (f === 'free' && !prem && !u.banned) || (f === 'banned' && u.banned));
   });
-  const cur = sel && users.find((u) => u.email === sel);
-  const act = (fn, msg) => { fn(); refresh(); notify(msg); };
+  const cur = sel && users.find((u) => u.id === sel);
+  const act = async (fn, msg) => {
+    setBusy(true);
+    try { await fn(); await st.reload(); notify(msg); } catch (e) { notify(api.niceError(e)); } finally { setBusy(false); }
+  };
   const csv = () => {
-    const rows = [['Ad', 'E-posta', 'Bölüm', 'Sınıf', 'Paket', 'Bitiş', 'Kayıt'], ...users.map((u) => [u.name, u.email, u.bolum, u.sinif, u.plan?.name || 'Ücretsiz', u.plan ? fmtDate(u.plan.until) : '', fmtDate(u.createdAt)])];
+    const rows = [['Ad', 'E-posta', 'Bölüm', 'Sınıf', 'Paket', 'Bitiş', 'Kayıt', 'Görev'], ...users.map((u) => [u.name, u.email, u.bolum, u.sinif, u.plan?.name || 'Ücretsiz', u.plan ? fmtDate(u.plan.until) : '', fmtDate(u.createdAt), u.tasks])];
     download('derslab-kullanicilar.csv', '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\n'), 'text/csv');
   };
   return (
@@ -183,9 +194,9 @@ function Users({ notify }) {
       <div className="adm-toolbar">
         <label className="search"><Icon name="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ad, e-posta veya bölüm ara" aria-label="Kullanıcı ara" /></label>
         <div className="seg">{[['all', 'Tümü'], ['premium', 'Premium'], ['free', 'Ücretsiz'], ['banned', 'Engelli']].map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}</button>)}</div>
-        <button className="btn soft" onClick={csv}><Icon name="arrow" size={16} /> CSV indir</button>
+        <button className="btn soft" onClick={csv} disabled={!users.length}><Icon name="arrow" size={16} /> CSV indir</button>
       </div>
-      <section className="card adm-panel"><UserTable users={list} onManage={(u) => { setSel(u.email); setConfirmDel(false); }} /></section>
+      <Loader s={st}>{() => <section className="card adm-panel"><UserTable users={list} onManage={(u) => { setSel(u.id); setConfirmDel(false); }} /></section>}</Loader>
 
       <Modal open={!!cur} onClose={() => setSel(null)} size="lg" label="Kullanıcıyı yönet">
         {cur && (
@@ -195,9 +206,11 @@ function Users({ notify }) {
               <div><dt>Bölüm</dt><dd>{cur.bolum || '—'}</dd></div>
               <div><dt>Sınıf</dt><dd>{cur.sinif || '—'}</dd></div>
               <div><dt>Kayıt</dt><dd>{fmtDate(cur.createdAt)}</dd></div>
+              <div><dt>Son giriş</dt><dd>{fmtTime(cur.lastSeen)}</dd></div>
               <div><dt>Paket</dt><dd>{cur.plan && cur.plan.until > now ? `${cur.plan.name} · ${fmtDate(cur.plan.until)}` : 'Ücretsiz'}</dd></div>
               <div><dt>Davet kodu</dt><dd>{cur.code}{cur.ref ? ` (kullandığı: ${cur.ref})` : ''}</dd></div>
-              <div><dt>Seri</dt><dd>En uzun {db.userActivity(cur.email).best || 0} gün</dd></div>
+              <div><dt>Çalıştığı gün</dt><dd>{cur.days}</dd></div>
+              <div><dt>Görev</dt><dd>{cur.tasks}</dd></div>
             </dl>
             <div className="au-box">
               <h3>Premium ver</h3>
@@ -207,21 +220,21 @@ function Users({ notify }) {
                 </select>
                 <input type="number" min="1" max="730" value={grant.days} onChange={(e) => setGrant({ ...grant, days: Math.max(1, Math.min(730, +e.target.value || 1)) })} aria-label="Gün" />
                 <span className="muted">gün</span>
-                <button className="btn primary" onClick={() => act(() => db.grantPlan(cur.email, grant.plan, grant.days), 'Premium tanımlandı')}>Tanımla</button>
+                <button className="btn primary" disabled={busy} onClick={() => act(() => api.admin.grant(cur.id, grant.plan, grant.days), 'Premium tanımlandı')}>Tanımla</button>
               </div>
             </div>
             <div className="au-box">
               <h3>Bölüm</h3>
-              <select value={cur.deptId || ''} onChange={(e) => { const d = DEPARTMENTS.find((x) => x.id === e.target.value); act(() => db.updateAccount(cur.email, { deptId: d.id, bolum: d.title }), 'Bölüm güncellendi'); }} aria-label="Bölüm">
+              <select value={cur.deptId || ''} disabled={busy} onChange={(e) => act(() => api.admin.setProfile(cur.id, { dept_id: e.target.value }), 'Bölüm güncellendi')} aria-label="Bölüm">
                 <option value="" disabled>Seçilmedi</option>
                 {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
               </select>
             </div>
             <div className="au-actions">
-              {cur.plan && cur.plan.until > now && <button className="btn soft" onClick={() => act(() => db.updateAccount(cur.email, { plan: null }), 'Premium kaldırıldı')}>Premium'u kaldır</button>}
-              <button className="btn soft" onClick={() => act(() => db.updateAccount(cur.email, { banned: !cur.banned }), cur.banned ? 'Engel kaldırıldı' : 'Kullanıcı engellendi')}>{cur.banned ? 'Engeli kaldır' : 'Engelle'}</button>
-              {!confirmDel ? <button className="btn danger" onClick={() => setConfirmDel(true)}>Hesabı sil</button>
-                : <button className="btn danger" onClick={() => { db.deleteAccount(cur.email); setSel(null); refresh(); notify('Hesap silindi'); }}>Emin misin? Kalıcı olarak sil</button>}
+              {cur.plan && cur.plan.until > now && <button className="btn soft" disabled={busy} onClick={() => act(() => api.admin.revoke(cur.id), 'Premium kaldırıldı')}>Premium'u kaldır</button>}
+              {cur.id !== me.id && <button className="btn soft" disabled={busy} onClick={() => act(() => api.admin.setBanned(cur.id, !cur.banned), cur.banned ? 'Engel kaldırıldı' : 'Kullanıcı engellendi')}>{cur.banned ? 'Engeli kaldır' : 'Engelle'}</button>}
+              {cur.id !== me.id && (!confirmDel ? <button className="btn danger" onClick={() => setConfirmDel(true)}>Hesabı sil</button>
+                : <button className="btn danger" disabled={busy} onClick={() => act(async () => { await api.admin.deleteUser(cur.id); setSel(null); }, 'Hesap silindi')}>Emin misin? Kalıcı olarak sil</button>)}
             </div>
           </div>
         )}
@@ -230,51 +243,108 @@ function Users({ notify }) {
   );
 }
 
+// ---------------- Siparişler ----------------
+const STATUS = { pending: ['Bekliyor', 'warn'], approved: ['Onaylandı', 'ok'], rejected: ['Reddedildi', 'bad'], cancelled: ['İptal', ''] };
+function Orders({ notify }) {
+  const [f, setF] = useState('pending');
+  const [busy, setBusy] = useState(null);
+  const st = useLoad(() => api.admin.orders());
+  const decide = async (o, approve) => {
+    if (approve && !window.confirm(`${o.user.name} için ${tl(o.price)} ödemesini aldığını onaylıyor musun? Premium hemen açılacak.`)) return;
+    setBusy(o.id);
+    try { await api.admin.decide(o.id, approve); await st.reload(); notify(approve ? 'Sipariş onaylandı, Premium açıldı' : 'Sipariş reddedildi'); }
+    catch (e) { notify(api.niceError(e)); } finally { setBusy(null); }
+  };
+  return (
+    <>
+      <p className="muted adm-note">Online ödeme bağlanana kadar kullanıcıların paket talepleri burada birikir. Ödemeyi aldıktan sonra “Onayla” de; paket kullanıcıya otomatik tanımlanır ve kupon kullanımı sayılır.</p>
+      <div className="adm-toolbar"><div className="seg">{[['pending', 'Bekleyen'], ['approved', 'Onaylanan'], ['all', 'Tümü']].map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}</button>)}</div><button className="btn soft" onClick={st.reload}>Yenile</button></div>
+      <Loader s={st}>{(orders) => {
+        const list = orders.filter((o) => f === 'all' || o.status === f);
+        if (!list.length) return <section className="card adm-panel"><p className="muted">Bu listede sipariş yok.</p></section>;
+        return (
+          <section className="card adm-panel">
+            <div className="scroll">
+              <table className="adm-table">
+                <thead><tr><th>#</th><th>Kullanıcı</th><th>Paket</th><th>Kupon</th><th className="num">Tutar</th><th>Tarih</th><th>Durum</th><th /></tr></thead>
+                <tbody>
+                  {list.map((o) => (
+                    <tr key={o.id}>
+                      <td>{o.id}</td>
+                      <td><strong>{o.user.name}</strong><br /><small className="muted">{o.user.email}</small></td>
+                      <td>{PLANS.find((p) => p.id === o.plan_id)?.name || o.plan_id}</td>
+                      <td>{o.coupon_code ? <code className="cpn">{o.coupon_code}</code> : '—'}</td>
+                      <td className="num">{tl(o.price)}</td>
+                      <td>{fmtTime(o.created_at)}</td>
+                      <td><span className={'tag ' + STATUS[o.status][1]}>{STATUS[o.status][0]}</span></td>
+                      <td className="acts">{o.status === 'pending' && <>
+                        <button className="btn primary sm" disabled={busy === o.id} onClick={() => decide(o, true)}>Onayla</button>
+                        <button className="btn soft sm" disabled={busy === o.id} onClick={() => decide(o, false)}>Reddet</button>
+                      </>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      }}</Loader>
+    </>
+  );
+}
+
 // ---------------- Kuponlar ----------------
-const EMPTY_C = { code: '', type: 'percent', value: 10, plan: 'semester', maxUses: 0, expires: '', active: true };
+const EMPTY_C = { code: '', type: 'percent', value: 10, plan_id: 'semester', max_uses: 0, expires: '', active: true };
 function Coupons({ notify }) {
-  const [v, setV] = useState(0);
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState('');
-  const list = useMemo(() => db.listCoupons().filter((c) => !c.deleted), [v]);
-  const open = (c) => { setErr(''); setEdit(c ? { ...c, expires: c.expires ? new Date(c.expires).toISOString().slice(0, 10) : '', isNew: false } : { ...EMPTY_C, isNew: true }); };
-  const save = (e) => {
+  const [busy, setBusy] = useState(false);
+  const st = useLoad(() => api.admin.coupons());
+  const list = st.data || [];
+  const open = (c) => { setErr(''); setEdit(c ? { ...c, plan_id: c.plan_id || 'semester', expires: c.expires_at ? c.expires_at.slice(0, 10) : '', isNew: false } : { ...EMPTY_C, isNew: true }); };
+  const save = async (e) => {
     e.preventDefault();
     const code = edit.code.trim().toUpperCase();
     const ve = validators.code(code);
     if (!code || ve) return setErr(ve || 'Kod gerekli.');
     if (edit.isNew && list.some((c) => c.code === code)) return setErr('Bu kod zaten var.');
-    const val = +edit.value;
+    const val = Math.round(+edit.value);
     if (edit.type === 'percent' && !(val >= 1 && val <= 90)) return setErr('Yüzde indirim 1 ile 90 arasında olmalı.');
-    const base = PLANS.find((p) => p.id === edit.plan)?.price || 0;
+    const base = PLANS.find((p) => p.id === edit.plan_id)?.price || 0;
     if (edit.type === 'fixed' && !(val >= 1 && val < base)) return setErr(`Sabit fiyat 1 ile ${base - 1} TL arasında olmalı.`);
-    const label = edit.type === 'percent' ? `%${val} indirim` : `${PLANS.find((p) => p.id === edit.plan)?.name} paket ${tl(val)}`;
-    db.saveCoupon({ code, type: edit.type, value: val, plan: edit.type === 'fixed' ? edit.plan : undefined, maxUses: Math.max(0, +edit.maxUses || 0), expires: edit.expires ? new Date(edit.expires + 'T23:59:59').getTime() : null, active: !!edit.active, label });
-    setEdit(null); setV((x) => x + 1); notify('Kupon kaydedildi');
+    const label = edit.type === 'percent' ? `%${val} indirim` : `${PLANS.find((p) => p.id === edit.plan_id)?.name} paket ${tl(val)}`;
+    setBusy(true);
+    try {
+      await api.admin.saveCoupon({ code, type: edit.type, value: val, plan_id: edit.type === 'fixed' ? edit.plan_id : null, max_uses: Math.max(0, +edit.max_uses || 0), expires_at: edit.expires ? new Date(edit.expires + 'T23:59:59').toISOString() : null, active: !!edit.active, label });
+      setEdit(null); await st.reload(); notify('Kupon kaydedildi');
+    } catch (x) { setErr(api.niceError(x)); } finally { setBusy(false); }
   };
-  const toggle = (c) => { db.saveCoupon({ ...c, active: !c.active }); setV((x) => x + 1); };
+  const run = async (fn, msg) => { try { await fn(); await st.reload(); if (msg) notify(msg); } catch (x) { notify(api.niceError(x)); } };
   return (
     <>
-      <div className="adm-toolbar"><p className="muted">Paketler sayfasında kullanılabilen indirim kodları.</p><button className="btn primary" onClick={() => open(null)}><Icon name="plus" size={16} /> Yeni kupon</button></div>
-      <section className="card adm-panel">
-        <div className="scroll">
-          <table className="adm-table">
-            <thead><tr><th>Kod</th><th>İndirim</th><th className="num">Kullanım</th><th>Bitiş</th><th>Durum</th><th /></tr></thead>
-            <tbody>
-              {list.map((c) => (
-                <tr key={c.code}>
-                  <td><code className="cpn">{c.code}</code></td>
-                  <td>{c.type === 'percent' ? `%${c.value}` : `${PLANS.find((p) => p.id === c.plan)?.name}: ${tl(c.value)}`}</td>
-                  <td className="num">{c.uses}{c.maxUses ? ` / ${c.maxUses}` : ''}</td>
-                  <td>{c.expires ? fmtDate(c.expires) : 'Süresiz'}</td>
-                  <td><label className="toggle"><input type="checkbox" checked={!!c.active} onChange={() => toggle(c)} /><span />{c.active ? 'Aktif' : 'Pasif'}</label></td>
-                  <td className="acts"><button className="icon-btn sm" onClick={() => open(c)} aria-label="Düzenle"><Icon name="gear" size={16} /></button><button className="icon-btn sm" onClick={() => { db.deleteCoupon(c.code); setV((x) => x + 1); notify('Kupon silindi'); }} aria-label="Sil"><Icon name="x" size={16} /></button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <div className="adm-toolbar"><p className="muted">Paketler sayfasında kullanılabilen indirim kodları. Kodlar sitede listelenmez, sadece doğru yazan kullanabilir.</p><button className="btn primary" onClick={() => open(null)}><Icon name="plus" size={16} /> Yeni kupon</button></div>
+      <Loader s={st}>{() => (
+        <section className="card adm-panel">
+          <div className="scroll">
+            <table className="adm-table">
+              <thead><tr><th>Kod</th><th>İndirim</th><th className="num">Kullanım</th><th>Bitiş</th><th>Durum</th><th /></tr></thead>
+              <tbody>
+                {list.map((c) => (
+                  <tr key={c.code}>
+                    <td><code className="cpn">{c.code}</code></td>
+                    <td>{c.type === 'percent' ? `%${c.value}` : `${PLANS.find((p) => p.id === c.plan_id)?.name}: ${tl(c.value)}`}</td>
+                    <td className="num">{c.uses}{c.max_uses ? ` / ${c.max_uses}` : ''}</td>
+                    <td>{c.expires_at ? fmtDate(c.expires_at) : 'Süresiz'}</td>
+                    <td><label className="toggle"><input type="checkbox" checked={!!c.active} onChange={() => run(() => api.admin.saveCoupon({ ...c, active: !c.active }))} /><span />{c.active ? 'Aktif' : 'Pasif'}</label></td>
+                    <td className="acts"><button className="icon-btn sm" onClick={() => open(c)} aria-label="Düzenle"><Icon name="gear" size={16} /></button><button className="icon-btn sm" onClick={() => window.confirm(`${c.code} silinsin mi?`) && run(() => api.admin.deleteCoupon(c.code), 'Kupon silindi')} aria-label="Sil"><Icon name="x" size={16} /></button></td>
+                  </tr>
+                ))}
+                {!list.length && <tr><td colSpan={6} className="muted">Henüz kupon yok.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}</Loader>
       <Modal open={!!edit} onClose={() => setEdit(null)} label="Kupon">
         {edit && (
           <form className="adm-form" onSubmit={save} noValidate>
@@ -284,14 +354,14 @@ function Coupons({ notify }) {
               <label>Tür<select value={edit.type} onChange={(e) => setEdit({ ...edit, type: e.target.value })}><option value="percent">Yüzde indirim</option><option value="fixed">Pakete sabit fiyat</option></select></label>
               <label>{edit.type === 'percent' ? 'Yüzde (%)' : 'Fiyat (TL)'}<input type="number" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} /></label>
             </div>
-            {edit.type === 'fixed' && <label>Paket<select value={edit.plan} onChange={(e) => setEdit({ ...edit, plan: e.target.value })}>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.name} ({tl(p.price)})</option>)}</select></label>}
+            {edit.type === 'fixed' && <label>Paket<select value={edit.plan_id} onChange={(e) => setEdit({ ...edit, plan_id: e.target.value })}>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.name} ({tl(p.price)})</option>)}</select></label>}
             <div className="row2">
-              <label>Kullanım sınırı <small>(0 = sınırsız)</small><input type="number" min="0" value={edit.maxUses} onChange={(e) => setEdit({ ...edit, maxUses: e.target.value })} /></label>
+              <label>Kullanım sınırı <small>(0 = sınırsız)</small><input type="number" min="0" value={edit.max_uses} onChange={(e) => setEdit({ ...edit, max_uses: e.target.value })} /></label>
               <label>Son geçerlilik <small>(isteğe bağlı)</small><input type="date" value={edit.expires} onChange={(e) => setEdit({ ...edit, expires: e.target.value })} /></label>
             </div>
             <label className="check"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> <span>Aktif</span></label>
             {err && <p className="form-err" role="alert">{err}</p>}
-            <button className="btn primary full">Kaydet</button>
+            <button className="btn primary full" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
           </form>
         )}
       </Modal>
@@ -303,12 +373,12 @@ function Coupons({ notify }) {
 function Depts({ notify, bump }) {
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState('');
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault();
     if (edit.title.trim().length < 3) return setErr('Bölüm adı en az 3 karakter olmalı.');
     const o = db.getOverrides();
     o.depts = { ...(o.depts || {}), [edit.id]: { title: edit.title.trim(), short: edit.short.trim(), lab: edit.lab.trim(), status: edit.status, color: edit.color } };
-    db.saveOverrides(o); setEdit(null); bump(); notify('Bölüm güncellendi');
+    try { await db.saveOverrides(o); setEdit(null); bump(); notify('Bölüm güncellendi'); } catch (x) { setErr(api.niceError(x)); }
   };
   return (
     <>
@@ -355,15 +425,19 @@ function Content({ notify, bump }) {
   const o = db.getOverrides();
   const co = o.courses?.[cid] || {};
 
-  const saveCourseMeta = (patch) => {
+  const persist = async (ov, msg) => {
+    try { await db.saveOverrides(ov); bump(); force((x) => x + 1); if (msg) notify(msg); return true; }
+    catch (x) { notify(api.niceError(x)); return false; }
+  };
+  const saveCourseMeta = (patch, msg) => {
     const ov = db.getOverrides();
     ov.courses = { ...(ov.courses || {}), [cid]: { ...(ov.courses?.[cid] || {}), ...patch } };
-    db.saveOverrides(ov); bump(); force((x) => x + 1);
+    return persist(ov, msg);
   };
   const openLesson = (l) => { setErr(''); setTab('yaz'); setEdit({ id: l.id, custom: !!l.custom, title: l.title, minutes: l.minutes, body: l.body, hidden: !!l.hidden, tasks: l.tasks.filter((t) => !t.manual).map((t) => ({ id: t.id, title: t.title, hint: t.hint || '' })) }); };
   const newLesson = () => { setErr(''); setTab('yaz'); setEdit({ id: 'k' + Date.now().toString(36), custom: true, isNew: true, title: '', minutes: 10, body: '## Başlık\nKonu anlatımını buraya yaz.\n', hidden: false, tasks: [] }); };
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault();
     if (edit.title.trim().length < 3) return setErr('Konu başlığı en az 3 karakter olmalı.');
     if (edit.body.trim().length < 20) return setErr('Konu anlatımı çok kısa.');
@@ -378,19 +452,21 @@ function Content({ notify, bump }) {
       c.lessons = { ...(c.lessons || {}), [edit.id]: { title: edit.title.trim(), minutes: +edit.minutes || 10, body: edit.body, hidden: edit.hidden, tasks: Object.fromEntries(edit.tasks.map((t) => [t.id, { title: t.title.trim(), hint: t.hint }])) } };
     }
     ov.courses = { ...(ov.courses || {}), [cid]: c };
-    db.saveOverrides(ov); setEdit(null); bump(); force((x) => x + 1); notify('Konu kaydedildi');
+    if (await persist(ov, 'Konu kaydedildi')) setEdit(null);
   };
-  const removeCustom = () => {
+  const removeCustom = async () => {
+    if (!window.confirm('Bu konu silinsin mi?')) return;
     const ov = db.getOverrides();
     const c = { ...(ov.courses?.[cid] || {}) };
     c.added = (c.added || []).filter((x) => x.id !== edit.id);
     ov.courses = { ...(ov.courses || {}), [cid]: c };
-    db.saveOverrides(ov); setEdit(null); bump(); force((x) => x + 1); notify('Konu silindi');
+    if (await persist(ov, 'Konu silindi')) setEdit(null);
   };
   const resetCourse = () => {
+    if (!window.confirm('Bu dersteki tüm düzenlemeler geri alınsın mı?')) return;
     const ov = db.getOverrides();
     if (ov.courses) delete ov.courses[cid];
-    db.saveOverrides(ov); bump(); force((x) => x + 1); notify('Ders orijinal haline döndü');
+    persist(ov, 'Ders orijinal haline döndü');
   };
 
   return (
@@ -403,8 +479,8 @@ function Content({ notify, bump }) {
       </div>
       <section className="card adm-panel">
         <div className="row2">
-          <label className="adm-inline">Ders adı<input defaultValue={course.title} key={cid + 't' + course.title} onBlur={(e) => e.target.value.trim().length >= 3 && e.target.value !== course.title && (saveCourseMeta({ title: e.target.value.trim() }), notify('Ders adı kaydedildi'))} /></label>
-          <label className="adm-inline">Kısa açıklama<input defaultValue={course.desc} key={cid + 'd' + course.desc} onBlur={(e) => e.target.value.trim().length >= 5 && e.target.value !== course.desc && (saveCourseMeta({ desc: e.target.value.trim() }), notify('Açıklama kaydedildi'))} /></label>
+          <label className="adm-inline">Ders adı<input defaultValue={course.title} key={cid + 't' + course.title} onBlur={(e) => e.target.value.trim().length >= 3 && e.target.value !== course.title && saveCourseMeta({ title: e.target.value.trim() }, 'Ders adı kaydedildi')} /></label>
+          <label className="adm-inline">Kısa açıklama<input defaultValue={course.desc} key={cid + 'd' + course.desc} onBlur={(e) => e.target.value.trim().length >= 5 && e.target.value !== course.desc && saveCourseMeta({ desc: e.target.value.trim() }, 'Açıklama kaydedildi')} /></label>
         </div>
         <p className="muted sm">Alandan çıkınca otomatik kaydedilir. Görevlerin kontrol mantığı koddadır; burada başlık ve ipuçlarını düzenleyebilirsin.</p>
       </section>
@@ -460,41 +536,44 @@ function Content({ notify, bump }) {
 
 // ---------------- Topluluk ----------------
 function Community({ notify }) {
-  const [posts, setPosts] = useState(() => db.listPosts());
   const [txt, setTxt] = useState('');
-  const save = (p) => { setPosts(p); db.savePosts(p); };
+  const [busy, setBusy] = useState(false);
+  const st = useLoad(() => api.admin.posts());
+  const run = async (fn, msg) => { setBusy(true); try { await fn(); await st.reload(); if (msg) notify(msg); } catch (x) { notify(api.niceError(x)); } finally { setBusy(false); } };
   const announce = (e) => {
     e.preventDefault();
-    if (txt.trim().length < 10) return notify('Duyuru en az 10 karakter olmalı');
-    save([{ id: 'a' + Date.now(), pinned: true, author: { name: 'DersLab Ekibi', handle: 'derslab', team: true }, kind: 'duyuru', text: txt.trim(), at: Date.now(), likes: [], replies: [] }, ...posts]);
-    setTxt(''); notify('Duyuru yayınlandı');
+    const t = txt.trim();
+    if (t.length < 10) return notify('Duyuru en az 10 karakter olmalı');
+    run(async () => { await api.createPost(t, 'duyuru', true); setTxt(''); }, 'Duyuru yayınlandı');
   };
   return (
     <>
       <form className="card adm-panel adm-form" onSubmit={announce}>
         <h2>Duyuru yayınla</h2>
-        <textarea value={txt} onChange={(e) => setTxt(e.target.value)} rows={3} maxLength={500} placeholder="Tüm kullanıcılara sabitlenmiş duyuru…" aria-label="Duyuru metni" />
-        <button className="btn primary">Yayınla</button>
+        <textarea value={txt} onChange={(e) => setTxt(e.target.value)} rows={3} maxLength={600} placeholder="Tüm kullanıcılara sabitlenmiş duyuru…" aria-label="Duyuru metni" />
+        <button className="btn primary" disabled={busy}>Yayınla</button>
       </form>
-      <section className="card adm-panel">
-        <h2>Gönderiler ({posts.length})</h2>
-        {!posts.length && <p className="muted">Henüz gönderi yok. Kullanıcılar Topluluk sayfasını açtığında örnek gönderiler oluşur.</p>}
-        <div className="adm-posts">
-          {posts.map((p) => (
-            <div key={p.id} className={'adm-post' + (p.pinned ? ' pinned' : '')}>
-              <div className="ap-main">
-                <div className="post-head"><strong>{p.author.name}</strong><span className="muted">@{p.author.handle} · {fmtDate(p.at)}</span>{p.pinned && <span className="tag pro">Sabit</span>}{p.sample && <span className="tag">örnek</span>}</div>
-                <p>{p.text}</p>
-                <small className="muted">{p.likes.length} beğeni · {p.replies.length} yanıt</small>
+      <Loader s={st}>{(posts) => (
+        <section className="card adm-panel">
+          <h2>Gönderiler ({posts.length})</h2>
+          {!posts.length && <p className="muted">Henüz gönderi yok.</p>}
+          <div className="adm-posts">
+            {posts.map((p) => (
+              <div key={p.id} className={'adm-post' + (p.pinned ? ' pinned' : '')}>
+                <div className="ap-main">
+                  <div className="post-head"><strong>{p.author.name}</strong><span className="muted">@{p.author.handle} · {fmtTime(p.created_at)}</span>{p.pinned && <span className="tag pro">Sabit</span>}{p.kind === 'duyuru' && <span className="tag">duyuru</span>}</div>
+                  <p>{p.text}</p>
+                  <small className="muted">{p.like_count} beğeni · {p.replies.length} yanıt</small>
+                </div>
+                <div className="ap-acts">
+                  <button className="btn soft sm" disabled={busy} onClick={() => run(() => api.setPinned(p.id, !p.pinned))}>{p.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle'}</button>
+                  <button className="btn danger sm" disabled={busy} onClick={() => window.confirm('Gönderi silinsin mi?') && run(() => api.deletePost(p.id), 'Gönderi silindi')}>Sil</button>
+                </div>
               </div>
-              <div className="ap-acts">
-                <button className="btn soft sm" onClick={() => save(posts.map((x) => (x.id === p.id ? { ...x, pinned: !x.pinned } : x)))}>{p.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle'}</button>
-                <button className="btn danger sm" onClick={() => { save(posts.filter((x) => x.id !== p.id)); notify('Gönderi silindi'); }}>Sil</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}</Loader>
     </>
   );
 }
@@ -503,43 +582,48 @@ function Community({ notify }) {
 function Settings({ notify, bump }) {
   const [s, setS] = useState(() => ({ socials: {}, ...db.getSettings() }));
   const [err, setErr] = useState('');
-  const save = (e) => {
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
     e.preventDefault();
     for (const [k, v] of Object.entries(s.socials || {})) if (v && !/^https:\/\/[^\s]+\.[^\s]+/.test(v)) return setErr(`${k} bağlantısı https:// ile başlayan geçerli bir adres olmalı.`);
-    setErr(''); db.saveSettings(s); bump(); notify('Ayarlar kaydedildi');
+    if ((s.announcement || '').length > 160) return setErr('Duyuru en fazla 160 karakter olabilir.');
+    setErr(''); setBusy(true);
+    try { await db.saveSettings(s); bump(); notify('Ayarlar kaydedildi, sitede hemen görünür'); }
+    catch (x) { setErr(api.niceError(x)); } finally { setBusy(false); }
   };
   const onImport = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    file.text().then((t) => { try { db.importAll(t); bump(); notify('Yedek yüklendi'); } catch { notify('Dosya okunamadı'); } });
+    if (!window.confirm('Yedekteki içerik ve ayarlar şu anki halin üzerine yazılsın mı?')) return;
+    file.text().then(async (t) => { try { await db.importContent(t); bump(); setS({ socials: {}, ...db.getSettings() }); notify('Yedek yüklendi'); } catch (x) { notify(x instanceof SyntaxError ? 'Dosya okunamadı' : api.niceError(x)); } });
   };
   return (
     <>
       <form className="card adm-panel adm-form" onSubmit={save} noValidate>
         <h2>Duyuru şeridi</h2>
-        <label className="check"><input type="checkbox" checked={!!s.announcementOn} onChange={(e) => setS({ ...s, announcementOn: e.target.checked })} /> <span>Sitenin üstünde göster</span></label>
-        <input value={s.announcement || ''} onChange={(e) => setS({ ...s, announcement: e.target.value })} maxLength={140} placeholder="örn: Final haftasına özel FINAL20 koduyla %20 indirim!" aria-label="Duyuru metni" />
+        <label className="check"><input type="checkbox" checked={!!s.announcementOn} onChange={(e) => setS({ ...s, announcementOn: e.target.checked })} /> <span>Sitenin üstünde kayan yazı olarak göster</span></label>
+        <input value={s.announcement || ''} onChange={(e) => setS({ ...s, announcement: e.target.value })} maxLength={160} placeholder="örn: Final haftasına özel FINAL20 koduyla %20 indirim!" aria-label="Duyuru metni" />
         <h2>Sosyal medya bağlantıları</h2>
         {SOCIAL.map((x) => (
           <label key={x.id}>{x.label}<input value={s.socials?.[x.id] ?? ''} onChange={(e) => setS({ ...s, socials: { ...(s.socials || {}), [x.id]: e.target.value.trim() } })} placeholder={x.url + 'derslab'} /></label>
         ))}
         {err && <p className="form-err" role="alert">{err}</p>}
-        <button className="btn primary">Kaydet</button>
+        <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
       </form>
       <section className="card adm-panel">
-        <h2>Yedek ve aktarma</h2>
-        <p className="muted">Tüm verileri (kullanıcılar, kuponlar, içerik düzenlemeleri, gönderiler, ayarlar) JSON olarak indir ya da yükle. İçerik düzenlemelerini kalıcı yapmak için bu dosyayı geliştiriciye gönder.</p>
+        <h2>İçerik yedeği</h2>
+        <p className="muted">Bölüm, ders ve konu düzenlemeleri ile site ayarlarını JSON olarak indir ya da geri yükle. Kullanıcı verileri veritabanında güvende; tam veritabanı yedeği Supabase panelinden alınır.</p>
         <div className="row">
-          <button className="btn soft" onClick={() => download(`derslab-yedek-${new Date().toISOString().slice(0, 10)}.json`, db.exportAll())}>Yedeği indir</button>
+          <button className="btn soft" onClick={() => download(`derslab-icerik-${new Date().toISOString().slice(0, 10)}.json`, db.exportContent())}>Yedeği indir</button>
           <label className="btn soft file-btn">Yedek yükle<input type="file" accept="application/json" onChange={onImport} /></label>
         </div>
       </section>
       <section className="card adm-panel">
         <h2>Güvenlik</h2>
         <ul className="adm-ul">
-          <li>Admin şifresi kodda düz metin olarak değil, PBKDF2 özeti olarak durur. Değiştirmek için: <code>node scripts/admin-hash.mjs YENI_SIFRE</code></li>
-          <li>Oturum 2 saat sonra ya da tarayıcı kapanınca biter. 5 hatalı denemede giriş 5 dakika kilitlenir.</li>
-          <li>Supabase bağlanınca admin yetkisi sunucuda kontrol edilecek.</li>
+          <li>Yönetim yetkisi veritabanında (profiles.is_admin) tutulur ve her işlemde sunucuda kontrol edilir. Ön yüzde şifre ya da gizli anahtar yoktur.</li>
+          <li>Yeni yönetici eklemek için Supabase SQL Editor'da: <code>update profiles set is_admin = true where id = (select id from auth.users where email = '...');</code></li>
+          <li>Tüm tablolarda satır düzeyi güvenlik (RLS) açık: kullanıcılar sadece kendi verisini görebilir.</li>
         </ul>
       </section>
     </>
@@ -547,21 +631,29 @@ function Settings({ notify, bump }) {
 }
 
 export default function AdminApp() {
-  const [ok, setOk] = useState(hasSession);
+  const [me, setMe] = useState(null);
+  const [checking, setChecking] = useState(() => api.hasStoredSession());
+  const [denied, setDenied] = useState(false);
   const [sec, setSec] = useState('genel');
   const [toast, setToast] = useState('');
   const [, setBump] = useState(0);
   const bump = () => setBump((x) => x + 1);
-  useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(''), 2400); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(''), 2600); return () => clearTimeout(t); }, [toast]);
   useEffect(() => {
     let m = document.querySelector('meta[name=robots]');
     if (!m) { m = document.createElement('meta'); m.name = 'robots'; document.head.appendChild(m); }
     m.content = 'noindex, nofollow';
     return () => { m.content = 'index, follow'; };
   }, []);
-  if (!ok) return <Login onOk={() => setOk(true)} />;
+  // Sitede zaten admin hesabıyla giriş yapılmışsa doğrudan aç
+  useEffect(() => {
+    if (!checking) return;
+    api.currentUser().then((u) => { if (u?.isAdmin) setMe(u); else if (u) setDenied(true); }).catch(() => {}).finally(() => setChecking(false));
+  }, []); // eslint-disable-line
+  if (checking) return <div className="adm-login"><p className="muted"><span className="spinner" /> Kontrol ediliyor…</p></div>;
+  if (!me) return <Login onOk={setMe} denied={denied} />;
   const S = SECTIONS.find((x) => x.id === sec);
-  const props = { notify: setToast, bump, go: setSec };
+  const props = { notify: setToast, bump, go: setSec, me };
   return (
     <div className="adm">
       <aside className="adm-side">
@@ -573,14 +665,14 @@ export default function AdminApp() {
         </nav>
         <div className="adm-side-foot">
           <a className="btn soft full" href="/">Siteye git</a>
-          <button className="btn ghost full" onClick={() => { endSession(); setOk(false); }}><Icon name="logout" size={16} /> Çıkış</button>
+          <button className="btn ghost full" onClick={async () => { await api.signOut(); setMe(null); }}><Icon name="logout" size={16} /> Çıkış</button>
         </div>
       </aside>
       <main className="adm-main">
-        <div className="adm-warn"><Icon name="info" size={18} /> Önizleme modu: veriler şu an bu tarayıcıda tutuluyor. Supabase bağlanınca tüm kullanıcıların verisi burada görünecek.</div>
-        <h1>{S.label}</h1>
+        <div className="adm-top"><h1>{S.label}</h1><span className="muted sm">{me.name} · {me.email}</span></div>
         {sec === 'genel' && <Overview {...props} />}
         {sec === 'kullanicilar' && <Users {...props} />}
+        {sec === 'siparisler' && <Orders {...props} />}
         {sec === 'kuponlar' && <Coupons {...props} />}
         {sec === 'bolumler' && <Depts {...props} />}
         {sec === 'icerik' && <Content {...props} />}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { deleteMyAccount, niceError } from '../api.js';
 import { COURSES, DEPARTMENTS } from '../content/catalog.js';
 import { dayKey } from '../auth.js';
 import { Icon, IconTile, Avatar, LAB_ICON, courseStats, lessonKey } from './common.jsx';
@@ -25,10 +26,13 @@ function Calendar({ days }) {
   return <div className="cal" aria-label="Son 4 haftalık çalışma takvimi">{cells}</div>;
 }
 
-export default function Profile({ user, premium, progress, streak, activity, setUser, go, demo, setDemo, logout, openDept, requireAuth, notify }) {
+export default function Profile({ user, booting, premium, progress, streak, activity, saveMe, go, demo, setDemo, logout, openDept, requireAuth, notify }) {
   const [edit, setEdit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [del, setDel] = useState({ open: false, text: '', err: '' });
   const [f, setF] = useState({ name: user?.name || '', sinif: user?.sinif || '1' });
   const [copied, setCopied] = useState(false);
+  if (!user && booting) return <div className="page loading"><span className="spinner" /> Yükleniyor…</div>;
   if (!user) {
     return (
       <div className="page"><div className="card empty-state"><h2>Profilini görmek için giriş yap</h2><div className="cta center"><button className="btn primary" onClick={() => requireAuth('profil', 'giris')}>Giriş yap</button></div></div></div>
@@ -41,7 +45,22 @@ export default function Profile({ user, premium, progress, streak, activity, set
   const touched = courses.filter((c) => courseStats(progress, c).done > 0);
   const stats = { tasks, lessons, best: Math.max(activity.best || 0, streak), courses: touched.length };
 
-  const save = (e) => { e.preventDefault(); setUser({ ...user, ...f, name: f.name.trim() || user.name }); setEdit(false); notify?.('Profil güncellendi'); };
+  const save = async (e) => {
+    e.preventDefault();
+    const name = f.name.trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 60) return notify?.('Ad soyad 2-60 karakter olmalı.');
+    setBusy(true);
+    try { await saveMe({ name, sinif: f.sinif }); setEdit(false); notify?.('Profil güncellendi'); }
+    catch (x) { notify?.(niceError(x)); }
+    finally { setBusy(false); }
+  };
+  const removeAccount = async (e) => {
+    e.preventDefault();
+    if (del.text.trim().toUpperCase() !== 'SIL') return setDel({ ...del, err: 'Onaylamak için SIL yaz.' });
+    setBusy(true);
+    try { await deleteMyAccount(); location.href = '/'; }
+    catch (x) { setDel({ ...del, err: niceError(x) }); setBusy(false); }
+  };
   const until = user.plan ? new Date(user.plan.until).toLocaleDateString('tr-TR') : null;
 
   return (
@@ -71,7 +90,7 @@ export default function Profile({ user, premium, progress, streak, activity, set
               {['1', '2', '3', '4'].map((s) => <option key={s} value={s}>{s}. sınıf</option>)}
             </select>
           </label>
-          <button className="btn primary" type="submit">Kaydet</button>
+          <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Bekle…' : 'Kaydet'}</button>
         </form>
       )}
 
@@ -85,7 +104,7 @@ export default function Profile({ user, premium, progress, streak, activity, set
       <div className="prof-grid">
         <section className="card panel">
           <h2>Derslerim</h2>
-          {touched.length === 0 && <p className="empty">Henüz bir derse başlamadın. <a href="/dersler">Derslere göz at</a></p>}
+          {touched.length === 0 && <p className="empty">Henüz bir derse başlamadın. <a href="/derslerim">Derslerine göz at</a></p>}
           {courses.filter((c) => c.dept === user.deptId).map((c) => {
             const s = courseStats(progress, c);
             const d = DEPARTMENTS.find((x) => x.id === c.dept);
@@ -140,9 +159,17 @@ export default function Profile({ user, premium, progress, streak, activity, set
         </section>
       </div>
 
-      <details className="dev">
-        <summary>Ekip araçları</summary>
-        <label className="switch"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Tüm konuları aç (önizleme)</label>
+      <details className="dev danger-zone">
+        <summary>Hesap ayarları</summary>
+        {user.isAdmin && <label className="switch"><input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} /> Tüm konuları aç (ekip önizlemesi)</label>}
+        <form onSubmit={removeAccount} className="del-form">
+          <p><b>Hesabımı sil.</b> Hesabın, ilerlemen, serin ve topluluk gönderilerin kalıcı olarak silinir. Bu işlem geri alınamaz.</p>
+          <div className="row">
+            <input value={del.text} onChange={(e) => setDel({ ...del, text: e.target.value, err: '' })} placeholder="Onay için SIL yaz" aria-label="Onay için SIL yaz" maxLength={10} />
+            <button className="btn danger" type="submit" disabled={busy}>Hesabımı kalıcı olarak sil</button>
+          </div>
+          {del.err && <p className="form-err" role="alert">{del.err}</p>}
+        </form>
       </details>
     </div>
   );

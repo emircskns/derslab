@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PLANS, priceFor, tl } from '../config.js';
-import { findCoupon, useCoupon as consumeCoupon } from '../data.js';
+import { checkCoupon, createOrder, myOrders, cancelOrder, niceError } from '../api.js';
 import { track } from '../analytics.js';
 import { Icon } from './common.jsx';
 
@@ -14,27 +14,47 @@ const ROWS = [
   ['Öncelikli destek', false, true],
 ];
 
-export default function Pricing({ user, premium, setUser, requireAuth, go }) {
+export default function Pricing({ user, premium, refreshUser, requireAuth, go }) {
   const [codeIn, setCodeIn] = useState('');
   const [coupon, setCoupon] = useState(null);
   const [msg, setMsg] = useState('');
   const [picked, setPicked] = useState('semester');
-  const [done, setDone] = useState(false);
+  const [pending, setPending] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
 
-  const apply = (e) => {
+  // Bekleyen sipariş varsa göster; onaylandıysa profili tazele
+  useEffect(() => {
+    if (!user) return;
+    myOrders().then((o) => {
+      setPending(o.find((x) => x.status === 'pending') || null);
+      if (o.some((x) => x.status === 'approved') && !premium) refreshUser?.();
+    }).catch(() => {});
+  }, [user?.id]); // eslint-disable-line
+
+  const apply = async (e) => {
     e.preventDefault();
     if (!codeIn.trim()) { setCoupon(null); setMsg('Kupon kodunu yaz.'); return; }
-    const r = findCoupon(codeIn);
-    if (r.coupon) { setCoupon(r.coupon); setMsg(r.coupon.label || 'Kupon uygulandı'); } else { setCoupon(null); setMsg(r.error); }
+    if (!/^[A-Za-z0-9]{3,20}$/.test(codeIn.trim())) { setCoupon(null); setMsg('Bu kod geçerli değil.'); return; }
+    try {
+      const r = await checkCoupon(codeIn);
+      if (r.coupon) { setCoupon(r.coupon); setMsg(r.coupon.label || 'Kupon uygulandı'); } else { setCoupon(null); setMsg(r.error); }
+    } catch (x) { setCoupon(null); setMsg(niceError(x)); }
   };
 
-  const buy = () => {
+  const buy = async () => {
     if (!user) return requireAuth('paketler');
-    const p = PLANS.find((x) => x.id === picked);
-    setUser({ ...user, plan: { id: p.id, name: p.name, until: Date.now() + p.months * 30 * 864e5, paid: priceFor(p.id, coupon), coupon: coupon?.code || null } });
-    if (coupon) consumeCoupon(coupon.code);
-    track('purchase', { plan: p.id, value: priceFor(p.id, coupon), coupon: coupon?.code || '' });
-    setDone(true);
+    setBusy(true); setErr('');
+    try {
+      const o = await createOrder(picked, coupon?.code);
+      setPending(o);
+      track('begin_checkout', { plan: picked, value: o.price, coupon: coupon?.code || '' });
+    } catch (x) { setErr(niceError(x)); }
+    finally { setBusy(false); }
+  };
+
+  const cancel = async () => {
+    try { await cancelOrder(pending.id); setPending(null); } catch (x) { setErr(niceError(x)); }
   };
 
   const plan = PLANS.find((p) => p.id === picked);
@@ -51,7 +71,7 @@ export default function Pricing({ user, premium, setUser, requireAuth, go }) {
           <h3>Ücretsiz</h3>
           <div className="price"><b>0 TL</b></div>
           <p className="muted">Kayıt ol, her derste ilk konuyu dene.</p>
-          {!user ? <button className="btn soft full" onClick={() => requireAuth('dersler')}>Ücretsiz kayıt ol</button> : <span className="tag ok">Hesabın açık</span>}
+          {!user ? <button className="btn soft full" onClick={() => requireAuth('derslerim')}>Ücretsiz kayıt ol</button> : <span className="tag ok">Hesabın açık</span>}
         </div>
         {PLANS.map((p) => {
           const price = priceFor(p.id, coupon);
@@ -80,13 +100,20 @@ export default function Pricing({ user, premium, setUser, requireAuth, go }) {
           {msg && <p className={coupon ? 'ok-txt' : 'form-err'}>{msg}</p>}
         </form>
         <div className="summary">
-          {premium || done ? (
-            <div className="ok-box">Premium aktif, tüm konular açık. <button className="link" onClick={() => go('dersler')}>Derslere git</button></div>
+          {premium ? (
+            <div className="ok-box">Premium aktif, tüm konular açık. <button className="link" onClick={() => go('derslerim')}>Derslerime git</button></div>
+          ) : pending ? (
+            <div className="ok-box order-box">
+              <b>Talebin alındı: {PLANS.find((x) => x.id === pending.plan_id)?.name} paket, {tl(pending.price)}</b>
+              <span>Ödeme bilgileri e-posta adresine gönderilecek. Ödemen onaylanınca Premium hesabında otomatik açılır.</span>
+              <button className="link" onClick={cancel}>Talebi iptal et</button>
+            </div>
           ) : (
             <>
               <div className="sum-row"><span>{plan.name} paket</span><b>{tl(priceFor(plan.id, coupon))}</b></div>
-              <button className="btn primary lg full" onClick={buy}>{user ? 'Paketi başlat' : 'Kayıt ol ve başlat'}</button>
-              <p className="muted sm">Önizleme: kartla ödeme (iyzico/PayTR) henüz bağlı değil. Bu buton paketi sadece bu tarayıcıda açar.</p>
+              <button className="btn primary lg full" onClick={buy} disabled={busy}>{busy ? 'Bekle…' : user ? 'Paketi başlat' : 'Kayıt ol ve başlat'}</button>
+              {err && <p className="form-err" role="alert">{err}</p>}
+              <p className="muted sm">Kartla online ödeme yakında. Şimdilik talebini oluştur, ödeme bilgilerini e-postayla gönderelim.</p>
             </>
           )}
         </div>
