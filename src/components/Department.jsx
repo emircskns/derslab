@@ -5,7 +5,7 @@ import { CourseCard } from './Dashboard.jsx';
 export default function Department({ dept, progress, user, requireAuth }) {
   return (
     <div className="page">
-      <p className="crumbs"><a href="#bolumler">Bölümler</a> <Icon name="right" size={14} /> {dept.title}</p>
+      <p className="crumbs"><a href="/bolumler">Bölümler</a> <Icon name="right" size={14} /> {dept.title}</p>
       <header className="hero-card" style={{ '--dc': dept.color }} data-reveal>
         <IconTile icon={dept.icon} color={dept.color} size={64} />
         <div>

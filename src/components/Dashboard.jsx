@@ -5,7 +5,7 @@ export function CourseCard({ c, progress, user, i = 0 }) {
   const d = DEPARTMENTS.find((x) => x.id === c.dept);
   const s = courseStats(progress, c);
   return (
-    <a href={'#ders-' + c.id} className="card course-card" data-reveal style={{ '--d': i * 60 + 'ms' }}>
+    <a href={'/ders/' + c.id} className="card course-card" data-reveal style={{ '--d': i * 60 + 'ms' }}>
       <div className="cc-top">
         <IconTile icon={LAB_ICON[c.lab]} color={d.color} size={48} />
         {user && <span className="cc-pct">%{s.pct}</span>}
@@ -23,6 +23,7 @@ function nextLesson(courses, progress, ctx) {
   for (const c of courses) {
     for (let i = 0; i < c.lessons.length; i++) {
       const l = c.lessons[i];
+      if (l.hidden) continue;
       const done = (progress[lessonKey(c, l)] || []).length;
       if (done < l.tasks.length && canOpen(i, ctx)) return { c, l, i, done };
     }
@@ -65,7 +66,7 @@ export default function Dashboard({ user, premium, demo, progress, streak, myDep
       </div>
 
       {nx && (
-        <a className="card continue" href={`#konu-${nx.c.id}-${nx.i + 1}`} data-reveal>
+        <a className="card continue" href={`/ders/${nx.c.id}/${nx.i + 1}`} data-reveal>
           <IconTile icon="play" color="#3B6CF6" size={52} />
           <div className="ct-main">
             <small>{nx.done ? 'Kaldığın yerden devam et' : 'Sıradaki konu'}</small>

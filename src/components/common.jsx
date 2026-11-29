@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { marked } from 'marked';
 import { lessonAccess } from '../config.js';
 
-marked.setOptions({ gfm: true, breaks: false });
-
-export function Markdown({ text }) {
-  return <div className="md" dangerouslySetInnerHTML={{ __html: marked.parse(text) }} />;
-}
 
 // `kod` → <code>
 export function Inline({ text }) {
@@ -95,11 +89,11 @@ export function Icon({ name, size = 20, stroke = 1.8, className }) {
   );
 }
 
-export function SocialLinks({ items }) {
+export function SocialLinks({ items, overrides = {} }) {
   return (
     <div className="socials">
       {items.map((s) => (
-        <a key={s.id} href={s.url} target="_blank" rel="noopener noreferrer" aria-label={s.label} title={s.label}>
+        <a key={s.id} href={overrides[s.id] || s.url} target="_blank" rel="noopener noreferrer" aria-label={s.label} title={s.label}>
           <Icon name={s.id === 'x' ? 'x_social' : s.id} size={18} />
         </a>
       ))}

@@ -1,51 +1,57 @@
-# DersLab (geçici ad)
+# DersLab
 
-Beykent Üniversitesi öğrencileri için uygulamalı ders çalışma platformu. Her ders kendi ortamıyla gelir:
+Üniversite dersleri için uygulamalı çalışma platformu · https://derslab.tech
 
-| Ders | Ortam |
-|---|---|
-| İşletim Sistemleri | Linux terminal simülatörü (sanal dosya sistemi, izinler, süreçler, pipe) |
-| Programlama Temelleri (C) | Tarayıcıda C çalıştırma + Türkçe hata açıklamaları + test bazlı görevler |
-| Veritabanı (SQL) | sql.js ile hazır okul veritabanı, sonuç karşılaştırmalı görevler |
-| Doğru Akım Devreleri (Elektrik) | Devre tahtası: pil, direnç, LED, anahtar; akım/gerilim hesabı, LED yanması, kısa devre |
-
-## Çalıştırma
+## Geliştirme
 
 ```bash
 npm install          # JSCPP yaması postinstall ile otomatik uygulanır
 npm run dev          # http://localhost:5173
-npm run build        # dist/ → Vercel/Netlify'a yüklenebilir
-npm run build:single # dist/index.html → tek dosya (önizleme/paylaşım)
+npm run build        # dist/ + sayfa başına HTML, 404.html, sitemap.xml
 ```
+
+`main` dalına her gönderimde GitHub Actions siteyi derleyip derslab.tech'e yayınlar.
+
+## Ortam değişkenleri
+
+Ön yüzde sadece **paylaşılması güvenli** değerler kullanılır (`.env.example`):
+
+| Değişken | Açıklama |
+|---|---|
+| `VITE_GA4_ID` | Google Analytics 4 ölçüm kimliği (G-XXXX). Sadece kullanıcı çerez izni verirse yüklenir. |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Supabase proje adresi ve anon public anahtar. |
+
+Yayında bu değerler GitHub → Settings → Secrets and variables → Actions → **Variables** sekmesinden verilir.
+**service_role anahtarı, veritabanı şifresi ve admin şifresi asla repoya veya ön yüze konmaz.**
+
+## Yönetim paneli
+
+`/admin` adresinde. Şifre kodda düz metin olarak değil, PBKDF2 özeti olarak durur (`src/admin/credentials.js`).
+Şifreyi değiştirmek için:
+
+```bash
+node scripts/admin-hash.mjs YENI_SIFRE
+```
+
+Önizleme sürümünde veriler tarayıcıda tutulduğu için panel sadece kendi tarayıcındaki verileri gösterir.
+Supabase bağlanınca yetki sunucuda (rol + RLS) kontrol edilecek.
 
 ## Klasörler
 
 ```
 src/
-  config.js            ← marka adı, fiyatlar, kupon kodları, ücretsiz konu kuralı
-  content/             ← DERS İÇERİKLERİ (konu anlatımı + görevler)
-    catalog.js         ← bölümler ve dersler listesi
-    os.js  c.js  sql.js  circuit.js
-  labs/                ← uygulama ortamları
-    terminal/  c/  sql/  circuit/
-  components/          ← sayfalar (ana sayfa, ders, konu, fiyat, kayıt)
+  config.js        marka, paketler, varsayılan kuponlar, analitik/Supabase ayarları
+  routes.js        sayfa adresleri ve sayfa başlıkları (SEO)
+  data.js          veri erişim katmanı (Supabase'e geçişte sadece burası değişecek)
+  security.js      form doğrulama, spam koruması, hız sınırı, giriş kilidi
+  analytics.js     çerez iznine bağlı analitik
+  content/         ders içerikleri (konu anlatımı + görevler)
+  labs/            uygulama ortamları (terminal, C, SQL, devre)
+  components/      sayfalar
+  admin/           yönetim paneli
 scripts/
-  patch-jscpp.cjs      ← C yorumlayıcısındaki eval() kullanımını güvenli hale getirir
+  prerender.mjs    sayfa başına HTML, 404 ve sitemap üretimi
+  admin-hash.mjs   admin şifresi özeti
+  patch-jscpp.cjs  C yorumlayıcısı güvenlik yaması
+public/            favicon seti, manifest, robots.txt, sosyal önizleme görseli
 ```
-
-## Yeni konu eklemek
-
-`src/content/` içindeki ilgili dosyaya bir nesne ekle:
-
-- **Terminal:** `check: (s) => ...` (s.fs, s.cwd, s.history, s.procs)
-- **C:** `starter` (başlangıç kodu) + `tests: [{ input, expected }]`
-- **SQL:** `expect: 'SELECT ...'` (referans sorgu) veya `verify: (q) => ...`
-- **Devre:** `initial: [...]` (hazır devre) + `check: (s) => ...`
-
-## Sıradaki işler
-
-- [ ] İsim + domain
-- [ ] Supabase: gerçek kayıt/giriş ve ilerleme kaydı (şu an localStorage)
-- [ ] Ödeme: iyzico / PayTR (şahıs şirketi gerekli)
-- [ ] Davet kodu ve kuponların sunucu tarafında doğrulanması
-- [ ] Ders notlarından yeni konular

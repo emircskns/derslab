@@ -1,20 +1,37 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { DEPARTMENTS } from '../content/catalog.js';
 import { lessonAccess, PLANS, tl } from '../config.js';
-import { Markdown, Inline, Icon, lessonKey, canOpen } from './common.jsx';
-import TerminalLab from '../labs/terminal/TerminalLab.jsx';
-import CLab from '../labs/c/CLab.jsx';
-import SqlLab from '../labs/sql/SqlLab.jsx';
-import CircuitLab from '../labs/circuit/CircuitLab.jsx';
+import { Inline, Icon, lessonKey, canOpen } from './common.jsx';
+import { Markdown } from './Markdown.jsx';
+import { track } from '../analytics.js';
 
-const LABS = { terminal: TerminalLab, c: CLab, sql: SqlLab, circuit: CircuitLab };
+// Ortamlar ihtiyaç anında yüklenir (ana sayfa hızlı açılsın diye)
+const LABS = {
+  terminal: lazy(() => import('../labs/terminal/TerminalLab.jsx')),
+  c: lazy(() => import('../labs/c/CLab.jsx')),
+  sql: lazy(() => import('../labs/sql/SqlLab.jsx')),
+  circuit: lazy(() => import('../labs/circuit/CircuitLab.jsx')),
+};
+
+function ReadingLab({ lesson, onPass, done }) {
+  return (
+    <div className="card reading-lab">
+      <span className="gate-icon"><Icon name="book" size={26} /></span>
+      <h3>Okuma konusu</h3>
+      <p className="muted">Bu konuda uygulama ortamı yok. Konu anlatımını okuduktan sonra tamamlandı olarak işaretle.</p>
+      <button className="btn primary" disabled={done} onClick={() => onPass('oku')}>{done ? 'Tamamlandı' : 'Konuyu okudum'} <Icon name="check" size={16} /></button>
+    </div>
+  );
+}
+
+const LabLoading = () => <div className="lab lab-loading"><span className="spinner light" /> Ortam hazırlanıyor…</div>;
 
 function Gate({ index, course, user, go, requireAuth }) {
   const lesson = course.lessons[index];
   const target = `konu-${course.id}-${index + 1}`;
   return (
     <div className="page">
-      <p className="crumbs"><a href={'#ders-' + course.id}>{course.title}</a> <span>/</span> Konu {index + 1}</p>
+      <p className="crumbs"><a href={'/ders/' + course.id}>{course.title}</a> <span>/</span> Konu {index + 1}</p>
       <div className="gate">
         <span className="gate-icon"><Icon name="lock" size={28} /></span>
         <h1>{lesson.title}</h1>
@@ -58,12 +75,14 @@ export default function LessonPage({ course, index, progress, setProgress, user,
     doneRef.current = next;
     setProgress((p) => ({ ...p, [key]: next }));
     markActive?.();
+    track('task_complete', { course: course.id, lesson: lesson.id, task: fresh[0] });
+    if (next.length === lesson.tasks.length) track('lesson_complete', { course: course.id, lesson: lesson.id });
     const t = lesson.tasks.find((x) => x.id === fresh[0]);
     setFlash(t.title.replace(/`/g, ''));
     // C'de editör içeriği değişeceği için otomatik geçme; kullanıcı "Sonraki görev"e basar
     const nextTask = lesson.tasks.find((x) => !next.includes(x.id));
     if (nextTask && course.lab !== 'c') { setActive(nextTask.id); setShowHint(false); }
-  }, [key, lesson, setProgress, course.lab, markActive]);
+  }, [key, lesson, setProgress, course.lab, course.id, markActive]);
 
   const goNextTask = useCallback(() => {
     const t = lesson.tasks.find((x) => !doneRef.current.includes(x.id));
@@ -85,7 +104,7 @@ export default function LessonPage({ course, index, progress, setProgress, user,
   const nextIndex = index + 1 < course.lessons.length ? index + 1 : null;
   const nextOpen = nextIndex != null && canOpen(nextIndex, { user, premium, demo });
 
-  const Lab = LABS[course.lab];
+  const Lab = lesson.custom ? null : LABS[course.lab];
   const activeTask = lesson.tasks.find((t) => t.id === active) || lesson.tasks[0];
   const ai = lesson.tasks.indexOf(activeTask);
 
@@ -98,7 +117,7 @@ export default function LessonPage({ course, index, progress, setProgress, user,
   return (
     <div className="lesson">
       <div className="lesson-top">
-        <p className="crumbs"><a href={'#bolum-' + dept.id}>{dept.title}</a> <span>/</span> <a href={'#ders-' + course.id}>{course.title}</a> <span>/</span> Konu {index + 1}</p>
+        <p className="crumbs"><a href={'/bolum/' + dept.id}>{dept.title}</a> <span>/</span> <a href={'/ders/' + course.id}>{course.title}</a> <span>/</span> Konu {index + 1}</p>
         <div className="lt-row">
           <h1>{lesson.title}</h1>
           <div className="lt-prog" aria-label="İlerleme">
@@ -143,7 +162,9 @@ export default function LessonPage({ course, index, progress, setProgress, user,
             <p className="ct-title"><Inline text={activeTask.title} /></p>
             {activeTask.hint && (showHint ? <p className="hint"><Inline text={activeTask.hint} /></p> : <button className="link" onClick={() => setShowHint(true)}>İpucu göster</button>)}
           </div>
-          <Lab key={key} lesson={lesson} activeTask={activeTask} onState={onState} onPass={onPass} onNext={complete ? null : goNextTask} />
+          {Lab
+            ? <Suspense fallback={<LabLoading />}><Lab key={key} lesson={lesson} activeTask={activeTask} onState={onState} onPass={onPass} onNext={complete ? null : goNextTask} /></Suspense>
+            : <ReadingLab lesson={lesson} onPass={onPass} done={complete} />}
           {complete && (
             <div className="finish">
               <div>

@@ -9,7 +9,7 @@ const single = process.env.SINGLE === '1';
 const shim = (f) => fileURLToPath(new URL('./src/shims/' + f, import.meta.url));
 
 export default defineConfig({
-  base: './', // GitHub Pages alt yolu ve özel domain için göreli yollar
+  base: '/', // derslab.tech kök dizinde yayınlanıyor; /ders/os/2 gibi derin adresler için mutlak yollar
   plugins: [react(), ...(single ? [viteSingleFile()] : [])],
   resolve: {
     alias: { stream: shim('stream.js'), util: shim('util.js') },

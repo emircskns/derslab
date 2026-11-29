@@ -1,6 +1,7 @@
 import { SOCIAL } from '../config.js';
 import { DEPARTMENTS } from '../content/catalog.js';
 import { Icon, IconTile, SocialLinks } from './common.jsx';
+import { getSettings } from '../data.js';
 
 const STEPS = [
   { icon: 'grid', color: '#3B6CF6', title: 'Bölümünü seç', text: 'Kayıt olurken bölümünü seç, derslerin hazır gelsin.' },
@@ -53,7 +54,7 @@ export default function Home({ user, go, requireAuth }) {
           <p className="lead">Konu anlatımı ve uygulama ortamı aynı ekranda. Bölümünü seç, hemen başla.</p>
           <div className="cta">
             <button className="btn primary lg" onClick={start}>{user ? 'Derslerime git' : 'Ücretsiz başla'} <Icon name="arrow" size={18} /></button>
-            <button className="btn soft lg" onClick={() => document.getElementById('nasil')?.scrollIntoView({ behavior: 'smooth' })}><Icon name="play" size={16} /> Nasıl çalışır?</button>
+            <a className="text-link" href="#nasil" onClick={(e) => { e.preventDefault(); document.getElementById('nasil')?.scrollIntoView({ behavior: 'smooth' }); }}>Nasıl çalışır? <Icon name="down" size={16} /></a>
           </div>
           <ul className="trust">
             <li><Icon name="check" size={16} stroke={2.6} /> Kayıt ücretsiz</li>
@@ -105,14 +106,14 @@ export default function Home({ user, go, requireAuth }) {
         </div>
         <div className="dept-chips" data-reveal>
           {DEPARTMENTS.map((d) => (
-            <a key={d.id} href="#bolumler" className={'dchip' + (d.status === 'soon' ? ' soon' : '')}>
+            <a key={d.id} href="/bolumler" className={'dchip' + (d.status === 'soon' ? ' soon' : '')}>
               <IconTile icon={d.icon} color={d.color} size={36} />
               <span>{d.title}</span>
               {d.status === 'soon' ? <small>Yakında</small> : <small className="live">Açık</small>}
             </a>
           ))}
         </div>
-        <div className="center-btn" data-reveal><button className="btn soft" onClick={() => go('bolumler')}>Tüm bölümleri gör <Icon name="arrow" size={16} /></button></div>
+        <div className="center-btn" data-reveal><a className="text-link" href="/bolumler">Tüm bölümleri gör <Icon name="arrow" size={16} /></a></div>
       </section>
 
       <section className="sec">
@@ -120,7 +121,7 @@ export default function Home({ user, go, requireAuth }) {
           <div>
             <h2>Final haftasına hazır mısın?</h2>
             <p>Ücretsiz hesap aç, ilk konunu bugün bitir.</p>
-            <SocialLinks items={SOCIAL} />
+            <SocialLinks items={SOCIAL} overrides={getSettings().socials} />
           </div>
           <button className="btn white lg" onClick={start}>{user ? 'Derslerime git' : 'Ücretsiz başla'} <Icon name="arrow" size={18} /></button>
         </div>

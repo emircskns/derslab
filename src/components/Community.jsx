@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { store } from '../store.js';
 import { dayKey } from '../auth.js';
+import { checkText, rateLimit } from '../security.js';
+import { track } from '../analytics.js';
 import { Icon, Avatar, LogoMark, timeAgo } from './common.jsx';
 
 const TAGS = ['genel', 'isletimsistemleri', 'c', 'sql', 'devre', 'final'];
@@ -100,6 +102,7 @@ function DailyQuestion({ user, markActive }) {
 export default function Community({ user, streak, go, requireAuth, markActive }) {
   const [posts, setPostsS] = useState(() => store.get('posts', null) || SEED());
   const [text, setText] = useState('');
+  const [formErr, setFormErr] = useState('');
   const [kind, setKind] = useState('soru');
   const [tag, setTag] = useState('genel');
   const [filter, setFilter] = useState('all');
@@ -139,13 +142,23 @@ export default function Community({ user, streak, go, requireAuth, markActive })
   const share = (e) => {
     e.preventDefault();
     const t = text.trim();
-    if (!t) return;
+    const bad = checkText(t, { min: 5 });
+    if (bad) return setFormErr(bad);
+    if (posts.some((p) => p.author.email === user.email && p.text.startsWith(t) && Date.now() - p.at < 864e5)) return setFormErr('Bu gönderiyi zaten paylaştın.');
+    const rl = rateLimit('post_' + user.email, 5, 10 * 60 * 1000);
+    if (!rl.ok) return setFormErr(`Çok hızlı paylaşıyorsun. ${Math.ceil(rl.wait / 60)} dakika sonra tekrar dene.`);
+    setFormErr('');
+    track('post_create', { kind });
     const withTag = tag !== 'genel' && !t.toLowerCase().includes('#' + tag) ? `${t} #${tag}` : t;
     setPosts((p) => [{ id: 'p' + Date.now(), author: me, kind, text: withTag, at: Date.now(), likes: [], replies: [] }, ...p]);
     setText('');
   };
   const like = (id) => setPosts((p) => p.map((x) => (x.id === id ? { ...x, likes: x.likes.includes(user.email) ? x.likes.filter((e) => e !== user.email) : [...x.likes, user.email] } : x)));
-  const reply = (id, t) => setPosts((p) => p.map((x) => (x.id === id ? { ...x, replies: [...x.replies, { author: me, text: t, at: Date.now() }] } : x)));
+  const reply = (id, t) => {
+    if (checkText(t, { min: 2 })) return;
+    if (!rateLimit('reply_' + user.email, 10, 10 * 60 * 1000).ok) return;
+    setPosts((p) => p.map((x) => (x.id === id ? { ...x, replies: [...x.replies, { author: me, text: t, at: Date.now() }] } : x)));
+  };
   const del = (id) => setPosts((p) => p.filter((x) => x.id !== id));
 
   let list = [...posts].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.at - a.at);
@@ -175,6 +188,7 @@ export default function Community({ user, streak, go, requireAuth, markActive })
                 <span className={'count' + (text.length > 260 ? ' warn' : '')}>{280 - text.length}</span>
                 <button className="btn primary sm" type="submit" disabled={!text.trim()}><Icon name="send" size={15} /> Paylaş</button>
               </div>
+              {formErr && <p className="form-err" role="alert">{formErr}</p>}
             </div>
           </form>
           <div className="seg" role="tablist" aria-label="Akış filtresi">

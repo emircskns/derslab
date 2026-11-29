@@ -1,4 +1,5 @@
-import initSqlJs from 'sql.js/dist/sql-asm.js';
+import initSqlJs from 'sql.js/dist/sql-wasm.js';
+import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 
 export const SEED = `
 CREATE TABLE ogrenciler (id INTEGER PRIMARY KEY, ad TEXT, soyad TEXT, bolum TEXT, sinif INTEGER, sehir TEXT);
@@ -34,7 +35,7 @@ INSERT INTO notlar VALUES
 
 let SQLp = null;
 export function loadSql() {
-  if (!SQLp) SQLp = initSqlJs();
+  if (!SQLp) SQLp = initSqlJs({ locateFile: () => wasmUrl });
   return SQLp;
 }
 

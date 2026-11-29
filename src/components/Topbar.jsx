@@ -17,7 +17,7 @@ export default function Topbar({ user, premium, streak, go, requireAuth, logout,
   return (
     <header className="topbar">
       <button className="icon-btn menu-btn" onClick={() => setMenu(true)} aria-label="Menüyü aç"><Icon name="menu" size={22} /></button>
-      <a className="brand top-brand" href="#" onClick={(e) => { e.preventDefault(); go(''); }} aria-label="DersLab ana sayfa"><LogoMark size={32} /><Wordmark size={19} /></a>
+      <a className="brand top-brand" href="/" onClick={(e) => { e.preventDefault(); go(''); }} aria-label="DersLab ana sayfa"><LogoMark size={32} /><Wordmark size={19} /></a>
       <div className="tb-right">
         {user ? (
           <>

@@ -2,17 +2,48 @@
 <html lang="tr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DersLab · Dersi ezberleme, çalıştır</title>
-    <meta name="description" content="Üniversite dersleri için uygulamalı çalışma ortamları: terminal, kod editörü, SQL, devre tahtası ve daha fazlası." />
+    <script>
+      // HTTPS zorlaması (GitHub Pages "Enforce HTTPS" ayarına ek güvence)
+      if (location.protocol === 'http:' && !/^(localhost|127\.|192\.168\.)/.test(location.hostname)) location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+    </script>
+    <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>DersLab · Derslerini uygulayarak öğren</title>
+    <meta name="description" content="Üniversite dersleri için konu anlatımı ve uygulama ortamı aynı ekranda. Terminal, kod editörü, SQL ve devre tahtasıyla çalış." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://derslab.tech/" />
     <meta name="theme-color" content="#f5f7fb" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22%233B6CF6%22/%3E%3Cpath d=%22M20.9 34 H43.1 L53.6 51.3 Q56 56 50.6 56 H13.4 Q8 56 10.4 51.3 Z%22 fill=%22%23FFC56B%22/%3E%3Cpath d=%22M22 8 H42 M27 8 V24 L10.4 51.3 Q8 56 13.4 56 H50.6 Q56 56 53.6 51.3 L37 24 V8%22 fill=%22none%22 stroke=%22%23FFFFFF%22 stroke-width=%225%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E" />
+
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DersLab" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:url" content="https://derslab.tech/" />
+    <meta property="og:title" content="DersLab · Derslerini uygulayarak öğren" />
+    <meta property="og:description" content="Konu anlatımı ve uygulama ortamı aynı ekranda. Bölümünü seç, hemen başla." />
+    <meta property="og:image" content="https://derslab.tech/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="DersLab: Derslerini uygulayarak öğren. Terminal penceresi ve tamamlanan görev bildirimi." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="DersLab · Derslerini uygulayarak öğren" />
+    <meta name="twitter:description" content="Konu anlatımı ve uygulama ortamı aynı ekranda. Bölümünü seç, hemen başla." />
+    <meta name="twitter:image" content="https://derslab.tech/og-image.jpg" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" /></noscript>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"DersLab","url":"https://derslab.tech/","inLanguage":"tr"}</script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript><p style="font-family:sans-serif;padding:24px">DersLab'ı kullanmak için tarayıcında JavaScript'i etkinleştir.</p></noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

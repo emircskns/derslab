@@ -51,6 +51,7 @@ export async function register({ name, email, password, deptId, bolum, sinif, re
 export async function login(email, password) {
   const acc = accounts()[email.trim().toLowerCase()];
   if (!acc || acc.pass !== (await hash(password))) throw new Error('E-posta veya şifre hatalı.');
+  if (acc.banned) throw new Error('Bu hesap askıya alınmış. Destek için bize yaz.');
   const { pass, ...user } = acc;
   return user;
 }

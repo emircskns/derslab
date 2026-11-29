@@ -21,7 +21,7 @@ export default function Course({ course, progress, user, premium, demo, go, requ
   const open = (i) => (canOpen(i, { user, premium, demo }) ? go(`konu-${course.id}-${i + 1}`) : go('paketler'));
   return (
     <div className="page">
-      <p className="crumbs"><a href="#derslerim">Derslerim</a> <Icon name="right" size={14} /> {course.title}</p>
+      <p className="crumbs"><a href="/derslerim">Derslerim</a> <Icon name="right" size={14} /> {course.title}</p>
       <header className="hero-card" style={{ '--dc': dept.color }} data-reveal>
         <IconTile icon={LAB_ICON[course.lab]} color={dept.color} size={64} />
         <div className="hc-main">
@@ -37,6 +37,7 @@ export default function Course({ course, progress, user, premium, demo, go, requ
       </header>
       <ol className="lesson-list">
         {course.lessons.map((l, i) => {
+          if (l.hidden) return null;
           const done = doneCount(progress, course, l);
           const ok = canOpen(i, { user, premium, demo });
           const full = done === l.tasks.length;

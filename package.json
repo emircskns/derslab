@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
     "postinstall": "node scripts/patch-jscpp.cjs",
     "build:single": "SINGLE=1 vite build && node scripts/fix-fffd.cjs"

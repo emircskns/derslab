@@ -46,3 +46,16 @@ export function priceFor(planId, coupon) {
 }
 
 export const tl = (n) => n.toLocaleString('tr-TR') + ' TL';
+
+// Analitik: GA4 ölçüm kimliği (örn: G-XXXXXXX). Ortam değişkeninden okunur: VITE_GA4_ID
+// Ölçüm kimliği gizli bir bilgi değildir ama yine de koda gömmek yerine ortam değişkeninde tutuyoruz.
+export const ANALYTICS = {
+  ga4Id: import.meta.env.VITE_GA4_ID || '',
+};
+
+// Supabase (bağlanınca): sadece URL ve "anon public" anahtar ön yüzde kullanılabilir.
+// service_role anahtarı ve veritabanı şifresi ASLA ön yüze veya repoya konmaz.
+export const SUPABASE = {
+  url: import.meta.env.VITE_SUPABASE_URL || '',
+  anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
+};

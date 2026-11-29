@@ -85,12 +85,12 @@ export default function Profile({ user, premium, progress, streak, activity, set
       <div className="prof-grid">
         <section className="card panel">
           <h2>Derslerim</h2>
-          {touched.length === 0 && <p className="empty">Henüz bir derse başlamadın. <a href="#dersler">Derslere göz at</a></p>}
+          {touched.length === 0 && <p className="empty">Henüz bir derse başlamadın. <a href="/dersler">Derslere göz at</a></p>}
           {courses.filter((c) => c.dept === user.deptId).map((c) => {
             const s = courseStats(progress, c);
             const d = DEPARTMENTS.find((x) => x.id === c.dept);
             return (
-              <a key={c.id} href={'#ders-' + c.id} className="my-course">
+              <a key={c.id} href={'/ders/' + c.id} className="my-course">
                 <IconTile icon={LAB_ICON[c.lab]} color={d.color} size={38} />
                 <span className="mc-main"><strong>{c.title}</strong><span className="bar"><i style={{ width: s.pct + '%', background: d.color }} /></span></span>
                 <span className="mc-pct">%{s.pct}</span>

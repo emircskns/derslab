@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { PLANS, COUPONS, priceFor, tl } from '../config.js';
+import { PLANS, priceFor, tl } from '../config.js';
+import { findCoupon, useCoupon as consumeCoupon } from '../data.js';
+import { track } from '../analytics.js';
 import { Icon } from './common.jsx';
 
 const ROWS = [
@@ -21,14 +23,17 @@ export default function Pricing({ user, premium, setUser, requireAuth, go }) {
 
   const apply = (e) => {
     e.preventDefault();
-    const c = COUPONS[codeIn.trim().toUpperCase()];
-    if (c) { setCoupon(c); setMsg(c.label); } else { setCoupon(null); setMsg('Bu kod geçerli değil.'); }
+    if (!codeIn.trim()) { setCoupon(null); setMsg('Kupon kodunu yaz.'); return; }
+    const r = findCoupon(codeIn);
+    if (r.coupon) { setCoupon(r.coupon); setMsg(r.coupon.label || 'Kupon uygulandı'); } else { setCoupon(null); setMsg(r.error); }
   };
 
   const buy = () => {
     if (!user) return requireAuth('paketler');
     const p = PLANS.find((x) => x.id === picked);
-    setUser({ ...user, plan: { id: p.id, name: p.name, until: Date.now() + p.months * 30 * 864e5, paid: priceFor(p.id, coupon) } });
+    setUser({ ...user, plan: { id: p.id, name: p.name, until: Date.now() + p.months * 30 * 864e5, paid: priceFor(p.id, coupon), coupon: coupon?.code || null } });
+    if (coupon) consumeCoupon(coupon.code);
+    track('purchase', { plan: p.id, value: priceFor(p.id, coupon), coupon: coupon?.code || '' });
     setDone(true);
   };
 

@@ -1,7 +1,10 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { store } from './store.js';
 import { saveUser, getActivity, touchToday, streakOf } from './auth.js';
 import { COURSES, DEPARTMENTS } from './content/catalog.js';
+import { nameToPath, parsePath, META } from './routes.js';
+import { getSettings } from './data.js';
+import { pageview, track } from './analytics.js';
 import Sidebar from './components/Sidebar.jsx';
 import Topbar from './components/Topbar.jsx';
 import Footer from './components/Footer.jsx';
@@ -10,30 +13,35 @@ import Departments from './components/Departments.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import Department from './components/Department.jsx';
 import Course from './components/Course.jsx';
-import LessonPage from './components/LessonPage.jsx';
 import Pricing from './components/Pricing.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import Profile from './components/Profile.jsx';
 import Community from './components/Community.jsx';
+import CookieBanner from './components/CookieBanner.jsx';
+import NotFound from './components/NotFound.jsx';
 import { Features, About, Faq } from './components/InfoPages.jsx';
-import { useReveal } from './components/common.jsx';
+import { Privacy, Terms, Cookies } from './components/Legal.jsx';
+import { useReveal, Icon } from './components/common.jsx';
 
-// Rotalar düz hash adlarıdır: #bolumler, #derslerim, #bolum-bp, #ders-os, #konu-os-2, #paketler ...
-const PAGES = ['bolumler', 'derslerim', 'paketler', 'topluluk', 'ozellikler', 'hakkinda', 'sss', 'profil', 'giris', 'kayit'];
-function parse(hash) {
-  const h = hash.replace(/^#/, '');
-  let m;
-  if ((m = h.match(/^bolum-(\w+)$/))) return { page: 'dept', id: m[1] };
-  if ((m = h.match(/^ders-(\w+)$/))) return { page: 'course', id: m[1] };
-  if ((m = h.match(/^konu-(\w+)-(\d+)$/))) return { page: 'lesson', id: m[1], index: +m[2] - 1 };
-  if (h === 'fiyat') return { page: 'paketler' };
-  if (h === 'dersler') return { page: 'bolumler' };
-  if (PAGES.includes(h)) return { page: h };
-  return { page: 'home' };
+const LessonPage = lazy(() => import('./components/LessonPage.jsx'));
+const AdminApp = lazy(() => import('./admin/AdminApp.jsx'));
+
+function setMeta(route) {
+  const key = route.page === 'dept' ? 'bolumler' : route.page;
+  let [title, desc] = META[key] || META.home;
+  if (route.page === 'dept') { const d = DEPARTMENTS.find((x) => x.id === route.id); if (d) title = `${d.title} · DersLab`; }
+  if (route.page === 'course' || route.page === 'lesson') { const c = COURSES[route.id]; if (c) title = `${route.page === 'lesson' ? c.lessons[route.index]?.title + ' · ' : ''}${c.title} · DersLab`; }
+  document.title = title;
+  if (desc) document.querySelector('meta[name=description]')?.setAttribute('content', desc);
+  document.querySelector('link[rel=canonical]')?.setAttribute('href', 'https://derslab.tech' + (location.pathname === '/' ? '/' : location.pathname.replace(/\/?$/, '/')));
+  const robots = document.querySelector('meta[name=robots]');
+  if (robots) robots.content = ['404', 'admin', 'profil', 'derslerim', 'lesson', 'course'].includes(route.page) ? 'noindex, follow' : 'index, follow';
 }
 
+const Loading = () => <div className="page loading" aria-live="polite"><span className="spinner" /> Yükleniyor…</div>;
+
 export default function App() {
-  const [route, setRoute] = useState(() => parse(location.hash));
+  const [route, setRoute] = useState(() => parsePath(location.pathname));
   const [user, setUserS] = useState(() => store.get('user', null));
   const [demo, setDemoS] = useState(() => store.get('demo', false));
   const [progress, setProgressS] = useState(() => (user ? store.get('progress_' + user.email, {}) : {}));
@@ -42,6 +50,9 @@ export default function App() {
   const [menu, setMenu] = useState(false);
   const [auth, setAuth] = useState({ open: false, mode: 'kayit', after: null });
   const [toast, setToast] = useState('');
+  const [cookiePrefs, setCookiePrefs] = useState(false);
+  const [settings, setSettings] = useState(getSettings);
+  const [annClosed, setAnnClosed] = useState(() => store.get('ann_closed', ''));
 
   const premium = !!(user?.plan && user.plan.until > Date.now());
 
@@ -64,50 +75,76 @@ export default function App() {
 
   const markActive = useCallback(() => { if (user) setActivity(touchToday(user.email)); }, [user]);
 
-  useEffect(() => {
-    const on = () => { setRoute(parse(location.hash)); setMenu(false); window.scrollTo(0, 0); };
-    window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
+  const navigate = useCallback((path, replace = false) => {
+    const [p, hash] = path.split('#');
+    if (p === location.pathname && !hash) { window.scrollTo(0, 0); setMenu(false); return; }
+    history[replace ? 'replaceState' : 'pushState'](null, '', path);
+    setRoute(parsePath(p));
+    setMenu(false);
+    if (hash) setTimeout(() => document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth' }), 60);
+    else window.scrollTo(0, 0);
   }, []);
+  const go = useCallback((name) => navigate(nameToPath(name)), [navigate]);
 
-  // #giris / #kayit bağlantıları pencereyi açar
+  // geri/ileri tuşu + site içi bağlantılar (sayfa yenilemeden)
+  useEffect(() => {
+    const onPop = () => { setRoute(parsePath(location.pathname)); setMenu(false); };
+    const onClick = (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target.closest?.('a[href]');
+      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+      const href = a.getAttribute('href');
+      if (!href.startsWith('/') || href.startsWith('//')) return;
+      e.preventDefault();
+      navigate(href);
+    };
+    const onSettings = () => setSettings(getSettings());
+    window.addEventListener('popstate', onPop);
+    document.addEventListener('click', onClick);
+    window.addEventListener('settingschange', onSettings);
+    return () => { window.removeEventListener('popstate', onPop); document.removeEventListener('click', onClick); window.removeEventListener('settingschange', onSettings); };
+  }, [navigate]);
+
+  // /giris ve /kayit bağlantıları pencereyi açar
   useEffect(() => {
     if (route.page === 'giris' || route.page === 'kayit') {
       if (!user) setAuth({ open: true, mode: route.page, after: 'derslerim' });
-      history.replaceState(null, '', location.pathname);
-      setRoute({ page: user ? 'derslerim' : 'home' });
+      navigate(user ? '/derslerim' : '/', true);
     }
   }, [route.page]); // eslint-disable-line
 
+  useEffect(() => { setMeta(route); pageview(location.pathname, document.title); }, [route]);
+
   // Bölüm seçmemiş eski hesaplar için bölüm penceresi
-  useEffect(() => {
-    if (user && !user.deptId) setAuth({ open: true, mode: 'bolum', after: null });
-  }, [user?.email]); // eslint-disable-line
+  useEffect(() => { if (user && !user.deptId) setAuth({ open: true, mode: 'bolum', after: null }); }, [user?.email]); // eslint-disable-line
 
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(''), 2800); return () => clearTimeout(t); }, [toast]);
 
-  useReveal(route.page + (route.id || '') + (user ? 1 : 0));
+  useReveal(route.page + (route.id || '') + (route.index ?? '') + (user ? 1 : 0));
 
-  const go = (name) => { if (location.hash.replace('#', '') === name) window.scrollTo(0, 0); else location.hash = name; };
   const requireAuth = (target, mode = 'kayit') => setAuth({ open: true, mode, after: target || null });
-  const onAuthed = (u) => {
+  const onAuthed = (u, isNew) => {
     const t = auth.after;
     setUser(u);
     setAuth({ ...auth, open: false });
-    notify(auth.mode === 'giris' ? `Tekrar hoş geldin, ${u.name.split(' ')[0]}` : 'Hesabın hazır. İyi çalışmalar!');
+    track(isNew ? 'sign_up' : 'login', { dept: u.deptId });
+    notify(isNew ? 'Hesabın hazır. İyi çalışmalar!' : `Tekrar hoş geldin, ${u.name.split(' ')[0]}`);
     go(t || 'derslerim');
   };
   const logout = () => { setUser(null); notify('Çıkış yapıldı'); go(''); };
 
+  if (route.page === 'admin') return <Suspense fallback={<Loading />}><AdminApp /></Suspense>;
+
   const streak = streakOf(activity.days);
   const myDept = DEPARTMENTS.find((d) => d.id === user?.deptId) || null;
-  const ctx = { user, premium, demo, progress, setProgress, go, requireAuth, markActive, streak, activity, myDept, notify, openDept: () => setAuth({ open: true, mode: 'bolum', after: null }) };
+  const ctx = { user, premium, demo, progress, setProgress, go, requireAuth, markActive, streak, activity, myDept, notify, openDept: () => setAuth({ open: true, mode: 'bolum', after: null }), openCookies: () => setCookiePrefs(true) };
 
   const r = route;
   let body;
   if (r.page === 'dept' && DEPARTMENTS.find((d) => d.id === r.id)) body = <Department dept={DEPARTMENTS.find((d) => d.id === r.id)} {...ctx} />;
   else if (r.page === 'course' && COURSES[r.id]) body = <Course course={COURSES[r.id]} {...ctx} />;
-  else if (r.page === 'lesson' && COURSES[r.id]?.lessons[r.index]) body = <LessonPage key={r.id + r.index} course={COURSES[r.id]} index={r.index} {...ctx} />;
+  else if (r.page === 'lesson' && COURSES[r.id]?.lessons[r.index] && !COURSES[r.id].lessons[r.index].hidden) body = <LessonPage key={r.id + r.index} course={COURSES[r.id]} index={r.index} {...ctx} />;
+  else if (r.page === 'home') body = <Home {...ctx} />;
   else if (r.page === 'bolumler') body = <Departments {...ctx} />;
   else if (r.page === 'derslerim') body = <Dashboard {...ctx} />;
   else if (r.page === 'paketler') body = <Pricing {...ctx} setUser={setUser} />;
@@ -116,17 +153,26 @@ export default function App() {
   else if (r.page === 'hakkinda') body = <About {...ctx} />;
   else if (r.page === 'sss') body = <Faq {...ctx} />;
   else if (r.page === 'profil') body = <Profile {...ctx} setUser={setUser} setDemo={setDemo} logout={logout} />;
-  else body = <Home {...ctx} />;
+  else if (r.page === 'gizlilik') body = <Privacy {...ctx} />;
+  else if (r.page === 'kullanim-kosullari') body = <Terms {...ctx} />;
+  else if (r.page === 'cerez-politikasi') body = <Cookies {...ctx} />;
+  else if (r.page === 'giris' || r.page === 'kayit') body = <Home {...ctx} />;
+  else body = <NotFound go={go} />;
 
   const wide = r.page === 'lesson';
+  const ann = settings.announcementOn && settings.announcement && annClosed !== settings.announcement;
 
   return (
     <div className={'shell' + (menu ? ' menu-open' : '') + (collapsed ? ' collapsed' : '')}>
-      <Sidebar route={r} user={user} premium={premium} go={go} open={menu} setOpen={setMenu} collapsed={collapsed} setCollapsed={setCollapsed} requireAuth={requireAuth} />
+      <a className="skip" href="#icerik" onClick={(e) => { e.preventDefault(); document.getElementById('icerik')?.focus(); }}>İçeriğe geç</a>
+      <Sidebar route={r} user={user} premium={premium} go={go} open={menu} setOpen={setMenu} collapsed={collapsed} setCollapsed={setCollapsed} requireAuth={requireAuth} socials={settings.socials} />
       <div className="content">
-        <Topbar user={user} premium={premium} streak={streak} go={go} requireAuth={requireAuth} logout={logout} setMenu={setMenu} collapsed={collapsed} setCollapsed={setCollapsed} />
-        <main key={r.page + (r.id || '') + (r.index ?? '')} className={'main page-anim' + (wide ? ' wide' : '')}>{body}</main>
-        {!wide && <Footer go={go} demo={demo} setDemo={setDemo} />}
+        {ann && <div className="ann-bar" role="status"><Icon name="spark" size={16} /><span>{settings.announcement}</span><button onClick={() => { setAnnClosed(settings.announcement); store.set('ann_closed', settings.announcement); }} aria-label="Duyuruyu kapat"><Icon name="x" size={16} /></button></div>}
+        <Topbar user={user} premium={premium} streak={streak} go={go} requireAuth={requireAuth} logout={logout} setMenu={setMenu} />
+        <main id="icerik" tabIndex={-1} key={r.page + (r.id || '') + (r.index ?? '')} className={'main page-anim' + (wide ? ' wide' : '')}>
+          <Suspense fallback={<Loading />}>{body}</Suspense>
+        </main>
+        {!wide && <Footer go={go} demo={demo} setDemo={setDemo} openCookies={() => setCookiePrefs(true)} socials={settings.socials} />}
       </div>
       <AuthModal
         open={auth.open}
@@ -137,6 +183,7 @@ export default function App() {
         user={user}
         onUpdate={(u) => { setUser(u); setAuth({ ...auth, open: false }); notify(`Bölümün kaydedildi: ${u.bolum}`); go('derslerim'); }}
       />
+      <CookieBanner prefsOpen={cookiePrefs} setPrefsOpen={setCookiePrefs} />
       {toast && <div className="app-toast" role="status"><span className="toast-dot" />{toast}</div>}
     </div>
   );
