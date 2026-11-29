@@ -1,19 +1,23 @@
 import { useState } from 'react';
-import { PRICES, COUPONS } from '../config.js';
+import { PLANS, COUPONS, priceFor, tl } from '../config.js';
+import { Icon } from './common.jsx';
 
-function priceFor(plan, coupon) {
-  const base = PRICES[plan];
-  if (!coupon) return base;
-  if (coupon.type === 'fixed') return coupon.plan === plan ? coupon.value : base;
-  return Math.round(base * (100 - coupon.value)) / 100;
-}
+const ROWS = [
+  ['Her derste ilk konu', true, true],
+  ['Tüm konular ve görevler', false, true],
+  ['Terminal, kod, SQL, devre ortamları', 'İlk konuda', true],
+  ['Yeni açılan bölümler', false, true],
+  ['İlerleme takibi ve günlük seri', true, true],
+  ['Topluluk', true, true],
+  ['Öncelikli destek', false, true],
+];
 
-export default function Pricing({ user, premium, setPremium, openAuth, go }) {
+export default function Pricing({ user, premium, setUser, requireAuth, go }) {
   const [codeIn, setCodeIn] = useState('');
   const [coupon, setCoupon] = useState(null);
   const [msg, setMsg] = useState('');
   const [picked, setPicked] = useState('semester');
-  const [copied, setCopied] = useState(false);
+  const [done, setDone] = useState(false);
 
   const apply = (e) => {
     e.preventDefault();
@@ -21,69 +25,92 @@ export default function Pricing({ user, premium, setPremium, openAuth, go }) {
     if (c) { setCoupon(c); setMsg(c.label); } else { setCoupon(null); setMsg('Bu kod geçerli değil.'); }
   };
 
-  const plans = [
-    { id: 'monthly', name: 'Aylık', per: '/ ay', note: 'İstediğin zaman bırak.' },
-    { id: 'semester', name: 'Dönemlik', per: '/ 4 ay', note: `Ayda ~${Math.round(priceFor('semester', coupon) / 4)} TL. Vizeden finale kadar.`, best: true },
-  ];
-
   const buy = () => {
-    if (!user) return openAuth('Satın almadan önce hesap oluştur.');
-    setPremium(true);
+    if (!user) return requireAuth('paketler');
+    const p = PLANS.find((x) => x.id === picked);
+    setUser({ ...user, plan: { id: p.id, name: p.name, until: Date.now() + p.months * 30 * 864e5, paid: priceFor(p.id, coupon) } });
+    setDone(true);
   };
 
+  const plan = PLANS.find((p) => p.id === picked);
+
   return (
-    <section className="band pricing">
-      <h1>Bir Spotify Öğrenci'den ucuz.</h1>
-      <p className="lead">Tüm bölümler, tüm dersler, tüm uygulama ortamları. Her derste ilk konu herkese, ikinci konu kayıt olana ücretsiz.</p>
+    <div className="page pricing">
+      <header className="page-head center">
+        <h1>Paketler ve ücretler</h1>
+        <p className="lead">Kayıt ücretsiz, her derste ilk konu ücretsiz. Tüm bölümler ve tüm konular için sana uyan paketi seç.</p>
+      </header>
 
       <div className="plans">
-        {plans.map((p) => {
+        <div className="plan free">
+          <h3>Ücretsiz</h3>
+          <div className="price"><b>0 TL</b></div>
+          <p className="muted">Kayıt ol, her derste ilk konuyu dene.</p>
+          {!user ? <button className="btn ghost-b full" onClick={() => requireAuth('dersler')}>Ücretsiz kayıt ol</button> : <span className="tag ok">Hesabın açık</span>}
+        </div>
+        {PLANS.map((p) => {
           const price = priceFor(p.id, coupon);
-          const old = PRICES[p.id];
           return (
             <button key={p.id} className={'plan' + (picked === p.id ? ' on' : '') + (p.best ? ' best' : '')} onClick={() => setPicked(p.id)} aria-pressed={picked === p.id}>
-              {p.best && <span className="tag hl">En avantajlı</span>}
+              {p.best && <span className="tag lime ribbon">Önerilen</span>}
               <h3>{p.name}</h3>
               <div className="price">
-                {price !== old && <s>{old} TL</s>}
-                <b>{Number.isInteger(price) ? price : price.toFixed(2)} TL</b><span>{p.per}</span>
+                {price !== p.price && <s>{tl(p.price)}</s>}
+                <b>{tl(price)}</b><span>{p.per}</span>
               </div>
               <p className="muted">{p.note}</p>
+              <span className="pick">{picked === p.id ? <><Icon name="check" size={16} stroke={3} /> Seçildi</> : 'Seç'}</span>
             </button>
           );
         })}
       </div>
 
-      <form className="coupon" onSubmit={apply}>
-        <label htmlFor="cp">Kupon kodu</label>
-        <div className="row">
-          <input id="cp" value={codeIn} onChange={(e) => setCodeIn(e.target.value)} placeholder="örn: LANSMAN" autoCapitalize="characters" />
-          <button className="btn" type="submit">Uygula</button>
-        </div>
-        {msg && <p className={coupon ? 'ok' : 'form-err'}>{msg}</p>}
-      </form>
-
-      {premium ? (
-        <div className="ok-box big">Premium aktif. Tüm konular açık. <button className="link" onClick={() => go('bolum-bp')}>Derslere dön →</button></div>
-      ) : (
-        <>
-          <button className="btn primary lg" onClick={buy}>{picked === 'semester' ? 'Dönemlik' : 'Aylık'} Premium'u başlat</button>
-          <p className="muted sm">Önizleme: ödeme altyapısı (iyzico/PayTR) henüz bağlı değil. Bu buton Premium'u sadece bu tarayıcıda açar.</p>
-        </>
-      )}
-
-      <div className="invite">
-        <h2>Arkadaşını davet et</h2>
-        <p>Arkadaşın senin kodunla kayıt olursa <strong>ikiniz de 1 hafta Premium</strong> kazanırsınız.</p>
-        {user ? (
+      <div className="checkout">
+        <form className="coupon" onSubmit={apply}>
+          <label htmlFor="cp">Kupon kodu</label>
           <div className="row">
-            <code className="big-code">{user.code}</code>
-            <button className="btn" onClick={() => { navigator.clipboard?.writeText(user.code).then(() => setCopied(true), () => {}); }}>{copied ? 'Kopyalandı' : 'Kopyala'}</button>
+            <input id="cp" value={codeIn} onChange={(e) => setCodeIn(e.target.value)} placeholder="örn: LANSMAN" autoCapitalize="characters" />
+            <button className="btn ghost-b" type="submit">Uygula</button>
           </div>
-        ) : (
-          <button className="btn" onClick={() => openAuth('Davet kodunu almak için kayıt ol.')}>Davet kodumu al</button>
-        )}
+          {msg && <p className={coupon ? 'ok-txt' : 'form-err'}>{msg}</p>}
+        </form>
+        <div className="summary">
+          {premium || done ? (
+            <div className="ok-box">Premium aktif, tüm konular açık. <button className="link" onClick={() => go('dersler')}>Derslere git</button></div>
+          ) : (
+            <>
+              <div className="sum-row"><span>{plan.name} paket</span><b>{tl(priceFor(plan.id, coupon))}</b></div>
+              <button className="btn dark lg full" onClick={buy}>{user ? 'Paketi başlat' : 'Kayıt ol ve başlat'}</button>
+              <p className="muted sm">Önizleme: kartla ödeme (iyzico/PayTR) henüz bağlı değil. Bu buton paketi sadece bu tarayıcıda açar.</p>
+            </>
+          )}
+        </div>
       </div>
-    </section>
+
+      <section className="sec">
+        <h2>Neler dahil?</h2>
+        <div className="scroll">
+          <table className="compare">
+            <thead><tr><th>Özellik</th><th>Ücretsiz</th><th>Premium paketler</th></tr></thead>
+            <tbody>
+              {ROWS.map(([k, a, b]) => (
+                <tr key={k}>
+                  <td>{k}</td>
+                  {[a, b].map((v, i) => <td key={i} className="c">{v === true ? <Icon name="check" size={18} stroke={2.6} className="yes" /> : v === false ? <span className="no">—</span> : v}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="sec invite-band">
+        <div>
+          <h2>Arkadaşını getir, ikiniz de kazanın</h2>
+          <p>Kayıt olurken arkadaşının davet kodunu yazan herkes ve kod sahibi <strong>1 hafta Premium</strong> kazanır. Kodun profil sayfanda.</p>
+        </div>
+        <button className="btn dark" onClick={() => (user ? go('profil') : requireAuth('profil'))}>Davet kodumu al</button>
+      </section>
+    </div>
   );
 }

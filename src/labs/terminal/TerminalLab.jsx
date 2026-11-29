@@ -36,7 +36,7 @@ export default function TerminalLab({ lesson, onState }) {
   const st = useRef(null);
   if (!st.current) st.current = createState(lesson.setup);
   const [lines, setLines] = useState([
-    { t: 'out', v: `LabLinux 1.0 — ${lesson.title}\nKomut listesi için "help" yaz. Görevler sol tarafta/üstte.` },
+    { t: 'out', v: `LabLinux 1.0 — ${lesson.title}\nKomut listesi için "help" yaz. Sıradaki görev üstteki kutuda.` },
   ]);
   const [input, setInput] = useState('');
   const [hIdx, setHIdx] = useState(-1);

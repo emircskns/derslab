@@ -16,7 +16,7 @@ export const COURSES = {
   },
   sql: {
     id: 'sql', dept: 'bp', title: 'Veritabanı Yönetimi (SQL)', lab: 'sql', labName: 'SQL ortamı',
-    desc: 'Hazır okul veritabanında SELECT\'ten JOIN\'e kadar sorgu yaz.',
+    desc: "Hazır okul veritabanında SELECT'ten JOIN'e kadar sorgu yaz.",
     lessons: sqlLessons,
   },
   devre: {
@@ -26,7 +26,26 @@ export const COURSES = {
   },
 };
 
+// status: 'active' (açık) | 'beta' (deneme) | 'soon' (yakında)
 export const DEPARTMENTS = [
-  { id: 'bp', title: 'Bilgisayar Programcılığı', short: 'Bilgisayar Prog.', courses: ['os', 'c', 'sql'] },
-  { id: 'elk', title: 'Elektrik', short: 'Elektrik', badge: 'Deneme', courses: ['devre'] },
+  { id: 'bp', title: 'Bilgisayar Programcılığı', field: 'Yazılım', status: 'active', color: '#C8F03C', icon: 'code', courses: ['os', 'c', 'sql'], lab: 'Terminal, kod editörü ve veritabanı' },
+  { id: 'elk', title: 'Elektrik', field: 'Mühendislik', status: 'beta', color: '#FFB547', icon: 'bolt', courses: ['devre'], lab: 'Sanal devre tahtası' },
+  { id: 'saglik', title: 'Sağlık Bilimleri', field: 'Sağlık', status: 'soon', color: '#FF8A65', icon: 'heart', planned: ['Anatomi', 'Fizyoloji', 'Tıbbi Terminoloji'], lab: 'Etkileşimli anatomi atlası: yapıları etiketle, kendini sına' },
+  { id: 'isletme', title: 'İşletme ve Muhasebe', field: 'İktisadi bilimler', status: 'soon', color: '#7CC4FF', icon: 'chart', planned: ['Genel Muhasebe', 'Finansal Matematik', 'İktisada Giriş'], lab: 'Yevmiye defteri ve T-hesap simülatörü' },
+  { id: 'makine', title: 'Makine ve Mekatronik', field: 'Mühendislik', status: 'soon', color: '#B8A8FF', icon: 'gear', planned: ['Teknik Resim', 'Statik', 'Malzeme Bilgisi'], lab: 'Kuvvet ve moment hesap tahtası' },
+  { id: 'mimarlik', title: 'Mimarlık ve İç Mimarlık', field: 'Tasarım', status: 'soon', color: '#8EE3C0', icon: 'ruler', planned: ['Teknik Çizim', 'Yapı Bilgisi', 'Mimarlık Tarihi'], lab: 'Ölçekli çizim ve plan okuma alıştırmaları' },
+  { id: 'psikoloji', title: 'Psikoloji', field: 'Sosyal bilimler', status: 'soon', color: '#FFB547', icon: 'brain', planned: ['Araştırma Yöntemleri', 'İstatistik', 'Gelişim Psikolojisi'], lab: 'Gerçek veri setiyle istatistik laboratuvarı' },
+  { id: 'hukuk', title: 'Hukuk ve Adalet', field: 'Hukuk', status: 'soon', color: '#7CC4FF', icon: 'scale', planned: ['Anayasa Hukuku', 'Medeni Hukuk', 'Ceza Hukuku'], lab: 'Vaka çözme kartları ve madde eşleştirme' },
 ];
+
+export const activeDepts = () => DEPARTMENTS.filter((d) => d.status !== 'soon');
+export const totals = () => {
+  const cs = Object.values(COURSES);
+  return {
+    depts: activeDepts().length,
+    soon: DEPARTMENTS.filter((d) => d.status === 'soon').length,
+    courses: cs.length,
+    lessons: cs.reduce((s, c) => s + c.lessons.length, 0),
+    tasks: cs.reduce((s, c) => s + c.lessons.reduce((t, l) => t + l.tasks.length, 0), 0),
+  };
+};

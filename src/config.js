@@ -1,29 +1,39 @@
-// Marka ve iş kuralları — isim seçilince sadece burayı değiştir.
+// Marka ve iş kuralları
 export const BRAND = {
   name: 'DersLab',
-  tagline: 'Notu okuma, dersi yap.',
+  slogan: 'Dersi ezberleme, çalıştır.',
   school: 'Beykent Üniversitesi',
+  domain: 'derslab.tech',
+  email: 'merhaba@derslab.tech',
 };
 
-// Ücretlendirme (TL)
-export const PRICES = {
-  monthly: 49,
-  semester: 149,
-};
+// Paketler (TL)
+export const PLANS = [
+  { id: 'monthly', name: 'Aylık', price: 299, months: 1, per: '/ ay', note: 'Vize ya da final haftası için. İstediğin zaman iptal.' },
+  { id: 'semester', name: 'Dönemlik', price: 999, months: 4, per: '/ 4 ay', note: 'Vizeden finale tüm dönem. Aylığa göre %16 avantajlı.', best: true },
+  { id: 'yearly', name: 'Yıllık', price: 1799, months: 12, per: '/ 12 ay', note: 'Güz + bahar + yaz okulu. Ayda yaklaşık 150 TL.' },
+];
 
-// Kupon kodları: tip 'percent' (yüzde) veya 'fixed' (dönemlik paket için sabit fiyat)
+// Kupon kodları: 'percent' (yüzde) veya 'fixed' (belirli paket için sabit fiyat)
 export const COUPONS = {
-  LANSMAN: { type: 'fixed', plan: 'semester', value: 99, label: 'Lansman: dönemlik 99 TL' },
+  LANSMAN: { type: 'fixed', plan: 'semester', value: 799, label: 'Lansman: dönemlik paket 799 TL' },
   TIKTOK10: { type: 'percent', value: 10, label: 'TikTok kodu: %10 indirim' },
   FINAL20: { type: 'percent', value: 20, label: 'Final haftası: %20 indirim' },
 };
 
-// Erişim kuralı (her ders için): 0. konu herkese açık, 1. konu kayıtla açık, sonrası premium
+// Erişim: her derste ilk N konu, kayıtlı kullanıcıya ücretsiz. Sonrası premium.
 export const FREE_LESSONS = 1;
-export const SIGNUP_LESSONS = 1;
 
 export function lessonAccess(index) {
-  if (index < FREE_LESSONS) return 'free';
-  if (index < FREE_LESSONS + SIGNUP_LESSONS) return 'signup';
-  return 'premium';
+  return index < FREE_LESSONS ? 'free' : 'premium';
 }
+
+export function priceFor(planId, coupon) {
+  const plan = PLANS.find((p) => p.id === planId);
+  if (!plan) return 0;
+  if (!coupon) return plan.price;
+  if (coupon.type === 'fixed') return coupon.plan === planId ? coupon.value : plan.price;
+  return Math.round(plan.price * (100 - coupon.value) / 100);
+}
+
+export const tl = (n) => n.toLocaleString('tr-TR') + ' TL';
